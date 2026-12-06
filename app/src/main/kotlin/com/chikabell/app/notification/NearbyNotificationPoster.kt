@@ -102,10 +102,13 @@ class NearbyNotificationPoster(
                 .putExtra(NearbyNotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId),
             PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag(),
         )
-        val explicitMapIntent = PendingIntent.getActivity(
+        val directionsIntent = PendingIntent.getActivity(
             context,
-            notificationId xor MAP_REQUEST_MASK,
-            mapIntent,
+            notificationId xor DIRECTIONS_REQUEST_MASK,
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse(nearbyDirectionsUrl(history.latitudeSnapshot, history.longitudeSnapshot)),
+            ),
             PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag(),
         )
         val notification = NotificationCompat.Builder(context, NotificationChannels.NEARBY_PLACE_ALERTS)
@@ -116,7 +119,7 @@ class NearbyNotificationPoster(
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .addAction(0, "12時間休止", snoozeIntent)
-            .addAction(0, "地図を見る", explicitMapIntent)
+            .addAction(0, context.getString(R.string.nearby_action_directions), directionsIntent)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
 
@@ -153,6 +156,6 @@ class NearbyNotificationPoster(
         const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"
         const val TEST_NOTIFICATION_ID = 0x4342
         const val SNOOZE_REQUEST_MASK = 0x53_4E_4F
-        const val MAP_REQUEST_MASK = 0x4D_41_50
+        const val DIRECTIONS_REQUEST_MASK = 0x44_49_52
     }
 }

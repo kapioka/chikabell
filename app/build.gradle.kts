@@ -146,6 +146,7 @@ val allJvmUnitTests = tasks.register<JavaExec>("allJvmUnitTests") {
         "com.chikabell.app.GeofenceEventBatchProcessorTest",
         "com.chikabell.app.GeofenceEventHandoffTest",
         "com.chikabell.app.NearbyNotificationContentFormatterTest",
+        "com.chikabell.app.NearbyDirectionsUrlTest",
         "com.chikabell.app.LocationDetailsExpansionStateTest",
         "com.chikabell.app.FindNearbySavedLocationsUseCaseTest",
         "com.chikabell.app.SharedRegistrationSessionTest",
