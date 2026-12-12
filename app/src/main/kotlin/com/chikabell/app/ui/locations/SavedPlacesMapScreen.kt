@@ -56,7 +56,7 @@ import kotlinx.coroutines.delay
 private const val MAP_ROOT = "https://appassets.androidplatform.net/places-map/"
 private const val MAP_PAGE = MAP_ROOT + "index.html"
 private const val ATTRIBUTION = "https://maps.gsi.go.jp/development/ichiran.html"
-private val tileUrl = Regex("""https://cyberjapandata\.gsi\.go\.jp/xyz/std/[0-9]+/[0-9]+/[0-9]+\.png""")
+private val tileUrl = Regex("""https://cyberjapandata\.gsi\.go\.jp/xyz/(?:std|pale)/[0-9]+/[0-9]+/[0-9]+\.png""")
 private val assets = mapOf(
     "index.html" to "text/html",
     "map.css" to "text/css",

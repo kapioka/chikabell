@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const fs = require("node:fs");
 const base = "../../app/src/main/assets/places-map/";
-const { groupPlaces, positionsNearEachOther, namePopup } = require(base + "places.js");
+const { groupPlaces, positionsNearEachOther, namePopup, backgroundTileUrl } = require(base + "places.js");
 
 test("all distinct points and names at shared coordinates are retained", () => {
     const result = groupPlaces([
@@ -61,4 +61,11 @@ test("saved pins bootstrap locally before background tiles are requested", () =>
     assert.match(js, /configureMap\(\)\(payload\)/);
     assert.match(js, /dataset\.mapReady = "true"/);
     assert.match(js, /addEventListener\("load", startTiles, \{once: true\}\)/);
+});
+
+test("street detail uses pale GSI tiles and the wide overview keeps standard", () => {
+    assert.equal(backgroundTileUrl({z:14, x:14359, y:6507}),
+        "https://cyberjapandata.gsi.go.jp/xyz/pale/14/14359/6507.png");
+    assert.equal(backgroundTileUrl({z:8, x:224, y:101}),
+        "https://cyberjapandata.gsi.go.jp/xyz/std/8/224/101.png");
 });

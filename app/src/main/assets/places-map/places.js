@@ -45,6 +45,12 @@ function namePopup(names) {
     return list;
 }
 
+// Keep the previous GSI overview below zoom 9. Use the lighter GSI tiles for street detail.
+function backgroundTileUrl({z, x, y}) {
+    const tileset = z >= 9 ? "pale" : "std";
+    return `https://cyberjapandata.gsi.go.jp/xyz/${tileset}/${z}/${x}/${y}.png`;
+}
+
 function configureMap() {
     const map = L.map("map", {
         attributionControl: false, minZoom: 1, maxZoom: 18, zoomSnap: 1,
@@ -52,10 +58,11 @@ function configureMap() {
     });
     const fitButton = document.getElementById("fit");
     const tileStatus = document.getElementById("tile-status");
-    const tiles = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", {
+    const tiles = L.tileLayer("", {
         minNativeZoom: 2, maxNativeZoom: 18, noWrap: false, updateWhenIdle: true,
         keepBuffer: 1, crossOrigin: false, referrerPolicy: "no-referrer",
     });
+    tiles.getTileUrl = backgroundTileUrl;
     const layer = L.featureGroup().addTo(map);
     let positions = [];
     let backgroundEnabled = false;
@@ -134,7 +141,7 @@ function configureMap() {
 }
 
 // Pure helpers are exercised without downloading tiles.
-if (typeof module !== "undefined" && module.exports) module.exports = {groupPlaces, positionsNearEachOther, namePopup};
+if (typeof module !== "undefined" && module.exports) module.exports = {groupPlaces, positionsNearEachOther, namePopup, backgroundTileUrl};
 if (typeof window !== "undefined") {
     const payload = document.querySelector('meta[name="chikabell-map-payload"]')?.content;
     if (payload && payload !== "CHIKABELL_MAP_PAYLOAD") {
