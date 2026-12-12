@@ -52,3 +52,13 @@ test("local document allows raster tile images but no network scripts or request
     assert.match(document, /href="https:\/\/maps\.gsi\.go\.jp\/development\/ichiran\.html">出典：国土地理院/);
     assert.doesNotMatch(document, /<script[^>]+src="https:/);
 });
+
+test("saved pins bootstrap locally before background tiles are requested", () => {
+    const html = fs.readFileSync(require.resolve(base + "index.html"), "utf8");
+    const js = fs.readFileSync(require.resolve(base + "places.js"), "utf8");
+    assert.match(html, /name="chikabell-map-payload" content="CHIKABELL_MAP_PAYLOAD"/);
+    assert.equal(html.match(/CHIKABELL_MAP_PAYLOAD/g).length, 1);
+    assert.match(js, /configureMap\(\)\(payload\)/);
+    assert.match(js, /dataset\.mapReady = "true"/);
+    assert.match(js, /addEventListener\("load", startTiles, \{once: true\}\)/);
+});

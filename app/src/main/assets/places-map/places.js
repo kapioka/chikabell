@@ -87,8 +87,12 @@ function configureMap() {
         popupAnchor: [0, -28], html: count > 1 ? String(count) : "●",
     });
 
-    fitButton.addEventListener("click", fit);
-    window.showSavedPlaces = encoded => {
+    fitButton.addEventListener("click", () => {
+        map.invalidateSize({pan: false});
+        fit();
+        if (!tileStatus.hidden) tiles.redraw();
+    });
+    function showSavedPlaces(encoded) {
         const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
         const decoded = JSON.parse(new TextDecoder().decode(bytes));
         positions = positionsNearEachOther(groupPlaces(Array.isArray(decoded) ? decoded : []));
@@ -104,11 +108,33 @@ function configureMap() {
         fit();
         if (positions.length && !backgroundEnabled) {
             backgroundEnabled = true;
-            tiles.addTo(map);
+            // Rendering the saved pins must not wait for the first network tile.
+            const startTiles = () => setTimeout(() => tiles.addTo(map), 0);
+            if (document.readyState === "complete") startTiles();
+            else window.addEventListener("load", startTiles, {once: true});
         }
-    };
+    }
+
+    let usableSize = document.getElementById("map").clientWidth > 0 && document.getElementById("map").clientHeight > 0;
+    if (typeof ResizeObserver !== "undefined") {
+        const observed = new ResizeObserver(items => {
+            const bounds = items[0].contentRect;
+            if (!bounds.width || !bounds.height) { usableSize = false; return; }
+            map.invalidateSize({pan: false});
+            if (!usableSize) fit();
+            usableSize = true;
+        });
+        observed.observe(document.getElementById("map"));
+    }
+    return showSavedPlaces;
 }
 
 // Pure helpers are exercised without downloading tiles.
 if (typeof module !== "undefined" && module.exports) module.exports = {groupPlaces, positionsNearEachOther, namePopup};
-if (typeof window !== "undefined") configureMap();
+if (typeof window !== "undefined") {
+    const payload = document.querySelector('meta[name="chikabell-map-payload"]')?.content;
+    if (payload && payload !== "CHIKABELL_MAP_PAYLOAD") {
+        configureMap()(payload);
+        document.documentElement.dataset.mapReady = "true";
+    }
+}
