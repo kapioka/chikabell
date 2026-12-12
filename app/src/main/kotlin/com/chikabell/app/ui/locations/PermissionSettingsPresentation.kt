@@ -21,6 +21,7 @@ enum class PermissionSettingsAction {
     REQUEST_NOTIFICATION,
     REQUEST_ACTIVITY_RECOGNITION,
     OPEN_APP_SETTINGS,
+    OPEN_APP_NOTIFICATION_SETTINGS,
     OPEN_LOCATION_SETTINGS,
     OPEN_GOOGLE_PLAY_SERVICES_SETTINGS,
 }
@@ -31,6 +32,7 @@ internal data class PermissionSettingItem(
     val recommendedStatus: String,
     val purpose: String,
     val health: PermissionSettingHealth,
+    val action: PermissionSettingsAction,
 )
 
 internal data class PermissionSettingsPresentation(
@@ -48,6 +50,7 @@ internal fun permissionSettingsPresentation(
 ): PermissionSettingsPresentation {
     val notification = PermissionSettingItem(
         title = "通知",
+        action = PermissionSettingsAction.OPEN_APP_NOTIFICATION_SETTINGS,
         currentStatus = when (snapshot.notificationPermission) {
             NotificationPermissionStatus.Granted -> "許可済み"
             NotificationPermissionStatus.Denied -> "未許可"
@@ -62,6 +65,7 @@ internal fun permissionSettingsPresentation(
     )
     val foregroundLocation = PermissionSettingItem(
         title = "位置情報",
+        action = PermissionSettingsAction.OPEN_APP_SETTINGS,
         currentStatus = when (snapshot.foregroundLocation) {
             ForegroundLocationStatus.Precise -> "正確な位置を許可済み"
             ForegroundLocationStatus.ApproximateOnly -> "おおよその位置のみ"
@@ -77,6 +81,7 @@ internal fun permissionSettingsPresentation(
     )
     val backgroundLocation = PermissionSettingItem(
         title = "バックグラウンド位置情報",
+        action = PermissionSettingsAction.OPEN_APP_SETTINGS,
         currentStatus = when (snapshot.backgroundLocation) {
             BackgroundLocationStatus.Granted -> "許可済み"
             BackgroundLocationStatus.Denied -> "未許可"
@@ -91,6 +96,7 @@ internal fun permissionSettingsPresentation(
     )
     val locationServices = PermissionSettingItem(
         title = "端末の位置情報",
+        action = PermissionSettingsAction.OPEN_LOCATION_SETTINGS,
         currentStatus = if (snapshot.locationServices == LocationServicesStatus.Enabled) "ON" else "OFF",
         recommendedStatus = "ON",
         purpose = "端末が位置情報を取得できる状態にします。",
@@ -102,6 +108,7 @@ internal fun permissionSettingsPresentation(
     )
     val googlePlayServices = PermissionSettingItem(
         title = "Google Play services",
+        action = PermissionSettingsAction.OPEN_GOOGLE_PLAY_SERVICES_SETTINGS,
         currentStatus = when (snapshot.googlePlayServices) {
             GooglePlayServicesStatus.Available -> "利用可能"
             GooglePlayServicesStatus.UserResolvableError -> "更新または対応が必要"
@@ -117,6 +124,7 @@ internal fun permissionSettingsPresentation(
     )
     val activityRecognition = PermissionSettingItem(
         title = "活動認識",
+        action = PermissionSettingsAction.OPEN_APP_SETTINGS,
         currentStatus = when (snapshot.activityRecognition) {
             ActivityRecognitionStatus.Granted -> "許可済み"
             ActivityRecognitionStatus.Denied -> "未許可（速度で代替）"
@@ -131,6 +139,7 @@ internal fun permissionSettingsPresentation(
     )
     val battery = PermissionSettingItem(
         title = "バッテリーのバックグラウンド制限",
+        action = PermissionSettingsAction.OPEN_APP_SETTINGS,
         currentStatus = when {
             backgroundRestriction == null -> "確認中"
             backgroundRestriction.backgroundRestricted -> "制限あり"
@@ -184,6 +193,7 @@ internal fun permissionSettingsPresentation(
         PermissionSettingsAction.REQUEST_ACTIVITY_RECOGNITION -> "活動認識を許可する（任意）"
         PermissionSettingsAction.OPEN_LOCATION_SETTINGS -> "端末の位置情報設定を開く"
         PermissionSettingsAction.OPEN_GOOGLE_PLAY_SERVICES_SETTINGS -> "Google Play services を確認する"
+        PermissionSettingsAction.OPEN_APP_NOTIFICATION_SETTINGS -> "Androidの通知設定を開く"
         PermissionSettingsAction.OPEN_APP_SETTINGS -> if (requiredActionCount > 0) {
             "必要なAndroid設定を開く"
         } else {

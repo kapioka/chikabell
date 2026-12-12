@@ -86,15 +86,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.chikabell.app.ui.components.WorkflowScaffold
 import com.chikabell.app.BuildConfig
+import com.chikabell.app.R
 import com.chikabell.app.domain.model.DeliveryStatus
 import com.chikabell.app.domain.model.NotificationHistory
 import com.chikabell.app.domain.model.HistoryFilter
@@ -115,7 +119,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class AppScreen { LOCATIONS, HISTORY, SETTINGS, LOCATION_EDIT, PRESETS, DATA }
+private enum class AppScreen { LOCATIONS, SAVED_PLACES_MAP, HISTORY, SETTINGS, NOTIFICATIONS, DEVICE_STATUS, LOCATION_EDIT, PRESETS, DATA }
 
 internal enum class LocationSortMode(val label: String) {
     REGISTRATION("登録順"),
@@ -217,6 +221,7 @@ fun LocationsScreen(
     onDeleteAllHistory: () -> Unit,
     onSelectSharedPlaceCandidate: (Int) -> Unit,
     onConfirmSharedPlaceCandidateAndSave: () -> Unit,
+    onOpenSavedLocationMap: (SavedLocation) -> Unit,
     onOpenSharedPlaceMap: () -> Unit,
     onOpenSharedPlaceQueryMap: () -> Unit,
     onSearchAddressCandidates: () -> Unit,
@@ -229,6 +234,8 @@ fun LocationsScreen(
     onDismissDiscardRegistration: () -> Unit,
     onDiscardRegistration: () -> Unit,
     onToggleImportCandidate: (Int) -> Unit = {},
+    onSetAllImportCandidates: (Boolean) -> Unit = {},
+    mapOnly: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var screenName by rememberSaveable { mutableStateOf(AppScreen.LOCATIONS.name) }
@@ -242,7 +249,14 @@ fun LocationsScreen(
     var continuousEditIds by remember { mutableStateOf(emptyList<String>()) }
     var continuousEditIndex by rememberSaveable { mutableStateOf(0) }
 
-    fun navigate(next: AppScreen) { screenName = next.name }
+    var deviceStatusReturn by rememberSaveable { mutableStateOf(AppScreen.SETTINGS.name) }
+    fun navigate(next: AppScreen) {
+        if (next == AppScreen.DEVICE_STATUS) {
+            deviceStatusReturn = if (screen == AppScreen.LOCATIONS) AppScreen.LOCATIONS.name else AppScreen.SETTINGS.name
+        }
+        screenName = next.name
+    }
+    fun backFromDeviceStatus() { screenName = deviceStatusReturn }
     fun navigateHome() {
         saveRequestBaseline = null
         onCancelEdit()
@@ -253,7 +267,10 @@ fun LocationsScreen(
 
     BackHandler(enabled = screen !in listOf(AppScreen.LOCATIONS, AppScreen.HISTORY, AppScreen.SETTINGS)) {
         when (screen) {
-            AppScreen.PRESETS, AppScreen.DATA -> navigate(AppScreen.SETTINGS)
+            AppScreen.DATA, AppScreen.NOTIFICATIONS -> navigate(AppScreen.SETTINGS)
+            AppScreen.PRESETS -> navigate(AppScreen.NOTIFICATIONS)
+            AppScreen.DEVICE_STATUS -> backFromDeviceStatus()
+            AppScreen.SAVED_PLACES_MAP -> navigate(AppScreen.LOCATIONS)
             AppScreen.LOCATION_EDIT -> navigateHome()
             else -> navigateHome()
         }
@@ -403,6 +420,13 @@ fun LocationsScreen(
             onFormChange = onFormChange,
             onFindNearbySavedLocations = onFindNearbySavedLocations,
             onCloseNearbySavedLocations = onCloseNearbySavedLocations,
+            onOpenSavedLocationMap = onOpenSavedLocationMap,
+            mapOnly = mapOnly,
+            modifier = modifier,
+        )
+        AppScreen.SAVED_PLACES_MAP -> SavedPlacesMapScreen(
+            locations = uiState.locations,
+            onBack = { navigate(AppScreen.LOCATIONS) },
             modifier = modifier,
         )
         AppScreen.HISTORY -> MainScaffold(
@@ -425,15 +449,29 @@ fun LocationsScreen(
         ) { padding ->
             SettingsScreen(
                 uiState = uiState,
-                onRefreshPermissions = onRefreshPermissions,
-                onPermissionSettingsAction = onPermissionSettingsAction,
-                onRegisterGeofences = onRegisterGeofences,
-                onRepair = { showRepairDialog = true },
-                onSendTestEnterEvent = onSendTestEnterEvent,
+                mapOnly = mapOnly,
                 onNavigate = ::navigate,
                 modifier = Modifier.padding(padding),
             )
         }
+        AppScreen.NOTIFICATIONS -> NotificationSettingsScreen(
+            uiState = uiState,
+            mapOnly = mapOnly,
+            onOpenPresets = { navigate(AppScreen.PRESETS) },
+            onSendTestEnterEvent = onSendTestEnterEvent,
+            onBack = { navigate(AppScreen.SETTINGS) },
+            modifier = modifier,
+        )
+        AppScreen.DEVICE_STATUS -> DeviceStatusScreen(
+            uiState = uiState,
+            mapOnly = mapOnly,
+            onRefreshPermissions = onRefreshPermissions,
+            onPermissionSettingsAction = onPermissionSettingsAction,
+            onRegisterGeofences = onRegisterGeofences,
+            onRepair = { showRepairDialog = true },
+            onBack = ::backFromDeviceStatus,
+            modifier = modifier,
+        )
         AppScreen.LOCATION_EDIT -> LocationEditScreen(
             uiState = uiState,
             onBack = ::navigateHome,
@@ -458,7 +496,7 @@ fun LocationsScreen(
         )
         AppScreen.PRESETS -> PresetSettingsScreen(
             uiState = uiState,
-            onBack = { navigate(AppScreen.SETTINGS) },
+            onBack = { navigate(AppScreen.NOTIFICATIONS) },
             onFormChange = onFormChange,
             onApplyPreset = onApplyPreset,
             onSavePreset = onSavePreset,
@@ -472,6 +510,7 @@ fun LocationsScreen(
             onExportCsv = onExportCsv,
             onConfirmImport = onConfirmImport,
             onToggleImportCandidate = onToggleImportCandidate,
+            onSetAllImportCandidates = onSetAllImportCandidates,
             onCancelImport = onCancelImport,
             modifier = modifier,
         )
@@ -523,6 +562,8 @@ private fun LocationsHomeScreen(
     onFormChange: (LocationFormState) -> Unit,
     onFindNearbySavedLocations: () -> Unit,
     onCloseNearbySavedLocations: () -> Unit,
+    onOpenSavedLocationMap: (SavedLocation) -> Unit,
+    mapOnly: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -647,10 +688,12 @@ private fun LocationsHomeScreen(
             ) {
                 Text(
                     if (selectedIds.isEmpty()) "登録地点" else "${selectedIds.size}件を選択中",
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 if (selectedIds.isEmpty()) {
+                    if (!mapOnly) MonitoringSummary(uiState, onOpenSettings = { onNavigate(AppScreen.DEVICE_STATUS) })
                     IconButton(onClick = { onNavigate(AppScreen.SETTINGS) }) {
                         Icon(Icons.Default.Settings, contentDescription = "設定")
                     }
@@ -663,8 +706,8 @@ private fun LocationsHomeScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(onClick = { onSetLocationsEnabled(selectedIds, true); selectedIds = emptySet() }) { Text("有効にする") }
-                    OutlinedButton(onClick = { onSetLocationsEnabled(selectedIds, false); selectedIds = emptySet() }) { Text("無効にする") }
+                    if (!mapOnly) OutlinedButton(onClick = { onSetLocationsEnabled(selectedIds, true); selectedIds = emptySet() }) { Text("有効にする") }
+                    if (!mapOnly) OutlinedButton(onClick = { onSetLocationsEnabled(selectedIds, false); selectedIds = emptySet() }) { Text("無効にする") }
                     OutlinedButton(onClick = {
                         onStartContinuousEdit(uiState.locations.filter { it.id in selectedIds })
                         selectedIds = emptySet()
@@ -672,7 +715,6 @@ private fun LocationsHomeScreen(
                     OutlinedButton(onClick = { showBatchDeleteDialog = true }) { Text("削除") }
                 }
             }
-            MonitoringSummary(uiState = uiState, onOpenSettings = { onNavigate(AppScreen.SETTINGS) })
             uiState.registrationMessage?.let { message -> FeedbackText(message) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -686,7 +728,7 @@ private fun LocationsHomeScreen(
                     )
                     OutlinedButton(
                         onClick = {
-                            val nextMode = sortMode.next()
+                            val nextMode = sortMode.next().let { if (mapOnly && it == LocationSortMode.DISTANCE) it.next() else it }
                             sortModeName = nextMode.name
                             if (nextMode == LocationSortMode.DISTANCE) {
                                 onFindNearbySavedLocations()
@@ -716,6 +758,13 @@ private fun LocationsHomeScreen(
                             )
                         }
                     }
+                }
+            }
+            if (uiState.locations.isNotEmpty() && selectedIds.isEmpty()) {
+                TextButton(onClick = { onNavigate(AppScreen.SAVED_PLACES_MAP) }) {
+                    Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.saved_places_map_open))
                 }
             }
             if (sortMode == LocationSortMode.DISTANCE) {
@@ -770,6 +819,8 @@ private fun LocationsHomeScreen(
                             onClearSnooze = { onClearSnooze(location.id) },
                             onEdit = { onEdit(location) },
                             onDelete = { pendingDelete = location },
+                            onOpenMap = { onOpenSavedLocationMap(location) },
+                            showMonitoring = !mapOnly,
                         )
                     }
                 }
@@ -932,36 +983,16 @@ private fun MonitoringSummary(uiState: LocationsUiState, onOpenSettings: () -> U
     val enabled = uiState.locations.count(SavedLocation::enabled)
     val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
     val hasError = uiState.locations.any { it.enabled && it.registrationStatus == RegistrationStatus.ERROR }
-    val background = if (hasError) MaterialTheme.colorScheme.errorContainer else Color(0xFFEAF3EF)
-    val foreground = if (hasError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings),
-        colors = CardDefaults.cardColors(containerColor = background),
-        shape = RoundedCornerShape(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column {
-                Text(
-                    if (hasError) "監視に問題があります" else "監視中 $registered/$enabled 件",
-                    color = foreground,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    if (hasError) "設定画面で状態を確認してください" else "有効地点の登録状態",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = foreground,
-                )
-            }
-            Text("状態を確認", color = foreground, style = MaterialTheme.typography.labelLarge)
-        }
+    TextButton(onClick = onOpenSettings) {
+        Text(
+            if (hasError) "監視の状態を確認" else "監視中 $registered/$enabled 件",
+            color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+        )
     }
 }
 @Composable
-private fun LocationListRow(
+internal fun LocationListRow(
     location: SavedLocation,
     distanceMeters: Float?,
     selected: Boolean,
@@ -972,6 +1003,8 @@ private fun LocationListRow(
     onClearSnooze: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onOpenMap: () -> Unit,
+    showMonitoring: Boolean = true,
 ) {
     var menuOpen by rememberSaveable(location.id) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1030,7 +1063,19 @@ private fun LocationListRow(
                     }
                 }
                 if (detailsExpanded) {
-                    LocationNotificationSummary(location = location)
+                    TextButton(onClick = onOpenMap) {
+                        Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.saved_location_show_on_map))
+                    }
+                    if (showMonitoring) LocationNotificationSummary(location = location)
+                    if (showMonitoring && location.enabled && location.registrationStatus == RegistrationStatus.ERROR) {
+                        Text(
+                            location.registrationLabel(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
                 if (location.nearbyState == NearbyState.SNOOZED &&
                     (location.snoozedUntil ?: 0L) > System.currentTimeMillis()
@@ -1059,18 +1104,11 @@ private fun LocationListRow(
                     )
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (showMonitoring) {
                 Switch(
                     checked = location.enabled,
                     onCheckedChange = onEnabledChange,
                     modifier = Modifier.semantics { contentDescription = "${location.name}を${if (location.enabled) "無効" else "有効"}にする" },
-                )
-                Text(
-                    location.registrationLabel(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (location.registrationStatus == RegistrationStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Box {
@@ -2323,106 +2361,176 @@ private fun HistoryRow(history: NotificationHistory) {
 @Composable
 private fun SettingsScreen(
     uiState: LocationsUiState,
+    mapOnly: Boolean,
+    onNavigate: (AppScreen) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val required = uiState.permissionSnapshot?.let { permissionSettingsPresentation(it, uiState.backgroundRestriction).requiredActionCount }
+    val enabled = uiState.locations.count(SavedLocation::enabled)
+    val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
+    val hasError = uiState.locations.any { it.enabled && it.registrationStatus == RegistrationStatus.ERROR }
+    val status = when {
+        mapOnly -> "地図テスト版では監視しません"
+        required != null && required > 0 -> "設定を確認する項目：${required}件"
+        hasError -> "監視の状態を確認"
+        required == null -> "権限を確認中"
+        enabled == 0 -> "通知を有効にした地点がありません"
+        else -> "監視中 ${registered}/${enabled}件"
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { Text("設定", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+        item {
+            SettingsAction("データ管理", "バックアップ・JSON/CSVの取り込み") {
+                onNavigate(AppScreen.DATA)
+            }
+        }
+        item {
+            SettingsAction("通知", if (mapOnly) "通知テンプレ" else "通知テンプレ・テスト通知") {
+                onNavigate(AppScreen.NOTIFICATIONS)
+            }
+        }
+        item {
+            SettingsAction("動作状態と権限", status) {
+                onNavigate(AppScreen.DEVICE_STATUS)
+            }
+        }
+        item {
+            Text(
+                "バージョン ${BuildConfig.VERSION_NAME}",
+                modifier = Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationSettingsScreen(
+    uiState: LocationsUiState,
+    mapOnly: Boolean,
+    onOpenPresets: () -> Unit,
+    onSendTestEnterEvent: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    WorkflowScaffold(title = "通知", onBack = onBack, modifier = modifier) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item { SettingsAction("通知テンプレ", "地点を追加するときの通知設定", onOpenPresets) }
+            if (!mapOnly) item { SettingsAction("テスト通知", "通知が届くか試す", onSendTestEnterEvent) }
+            if (!mapOnly) uiState.registrationMessage?.let { item { FeedbackText(it) } }
+        }
+    }
+}
+
+@Composable
+private fun DeviceStatusScreen(
+    uiState: LocationsUiState,
+    mapOnly: Boolean,
     onRefreshPermissions: () -> Unit,
     onPermissionSettingsAction: (PermissionSettingsAction) -> Unit,
     onRegisterGeofences: () -> Unit,
     onRepair: () -> Unit,
-    onSendTestEnterEvent: () -> Unit,
-    onNavigate: (AppScreen) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        item { Text("設定", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
-        item {
-            SettingsSection("権限と端末設定") {
-                uiState.permissionSnapshot?.let { snapshot ->
-                    val presentation = permissionSettingsPresentation(snapshot, uiState.backgroundRestriction)
-                    PermissionSettingsSummary(presentation)
-                    presentation.items.forEachIndexed { index, item ->
-                        PermissionSettingRow(item)
-                        if (index < presentation.items.lastIndex) HorizontalDivider()
-                    }
-                    val actionIsRequired = presentation.requiredActionCount > 0
-                    if (actionIsRequired) {
-                        Button(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { onPermissionSettingsAction(presentation.primaryAction) },
-                        ) {
-                            Icon(Icons.Default.Settings, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(presentation.primaryActionLabel)
+    WorkflowScaffold(title = "動作状態と権限", onBack = onBack, modifier = modifier) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            if (mapOnly) item {
+                SettingsSection("地図テスト版") {
+                    Text("登録地点の地図と取り込みを試す版です。現在地の取得や近づき通知は行わないため、位置情報・通知の権限は不要です。")
+                }
+            }
+            if (!mapOnly) item {
+                SettingsSection("権限と端末設定") {
+                    uiState.permissionSnapshot?.let { snapshot ->
+                        val presentation = permissionSettingsPresentation(snapshot, uiState.backgroundRestriction)
+                        PermissionSettingsSummary(presentation)
+                        presentation.items.forEachIndexed { index, item ->
+                            PermissionSettingRow(item) { onPermissionSettingsAction(item.action) }
+                            if (index < presentation.items.lastIndex) HorizontalDivider()
                         }
-                    } else {
-                        OutlinedButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { onPermissionSettingsAction(presentation.primaryAction) },
-                        ) {
-                            Icon(Icons.Default.Settings, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(presentation.primaryActionLabel)
-                        }
-                    }
-                } ?: Text("権限状態を確認中")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    uiState.activitySnapshot?.let { snapshot ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("検出中の活動: ${snapshot.state.label()}", style = MaterialTheme.typography.bodySmall)
-                            snapshot.updatedAt?.let {
-                                Text("最終更新: ${formatEventTime(it)}", style = MaterialTheme.typography.bodySmall)
+                        val actionIsRequired = presentation.requiredActionCount > 0
+                        if (actionIsRequired) {
+                            Button(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onPermissionSettingsAction(presentation.primaryAction) },
+                            ) {
+                                Icon(Icons.Default.Settings, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(presentation.primaryActionLabel)
+                            }
+                        } else {
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onPermissionSettingsAction(presentation.primaryAction) },
+                            ) {
+                                Icon(Icons.Default.Settings, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(presentation.primaryActionLabel)
                             }
                         }
-                    } ?: Spacer(Modifier.width(1.dp))
-                    TextButton(onClick = onRefreshPermissions) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("再確認")
+                    } ?: Text("権限状態を確認中")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        uiState.activitySnapshot?.let { snapshot ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("検出中の活動: ${snapshot.state.label()}", style = MaterialTheme.typography.bodySmall)
+                                snapshot.updatedAt?.let {
+                                    Text("最終更新: ${formatEventTime(it)}", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        } ?: Spacer(Modifier.width(1.dp))
+                        TextButton(onClick = onRefreshPermissions) {
+                            Icon(Icons.Default.Refresh, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("再確認")
+                        }
                     }
                 }
             }
-        }
-        item {
-            SettingsSection("監視状態") {
-                val enabled = uiState.locations.count(SavedLocation::enabled)
-                val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
-                StatusText("有効地点", "${enabled}件")
-                StatusText("登録済み", "${registered}件")
-                uiState.latestRestoreAttempt?.let { attempt ->
-                    StatusText("復元診断", attempt.result.label())
-                    Text(
-                        "${attempt.trigger.label()} / ${formatEventTime(attempt.finishedAt ?: attempt.startedAt)}",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onRefreshPermissions) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("状態を再確認")
+            if (!mapOnly) item {
+                SettingsSection("監視状態") {
+                    val enabled = uiState.locations.count(SavedLocation::enabled)
+                    val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
+                    StatusText("有効地点", "${enabled}件")
+                    StatusText("登録済み", "${registered}件")
+                    uiState.latestRestoreAttempt?.let { attempt ->
+                        StatusText("復元診断", attempt.result.label())
+                        Text(
+                            "${attempt.trigger.label()} / ${formatEventTime(attempt.finishedAt ?: attempt.startedAt)}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
-                    OutlinedButton(onClick = onRepair) { Text("監視を修復") }
-                }
-                TextButton(enabled = !uiState.isRegisteringGeofences, onClick = onRegisterGeofences) {
-                    Text(if (uiState.isRegisteringGeofences) "登録中" else "有効地点を登録")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onRefreshPermissions) {
+                            Icon(Icons.Default.Refresh, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("状態を再確認")
+                        }
+                        OutlinedButton(onClick = onRepair) { Text("監視を修復") }
+                    }
+                    TextButton(enabled = !uiState.isRegisteringGeofences, onClick = onRegisterGeofences) {
+                        Text(if (uiState.isRegisteringGeofences) "登録中" else "有効地点を登録")
+                    }
                 }
             }
-        }
-        uiState.registrationMessage?.let { item { FeedbackText(it) } }
-        item { SettingsAction("テスト通知", onSendTestEnterEvent) }
-        item { SettingsAction("通知テンプレ", { onNavigate(AppScreen.PRESETS) }) }
-        item { SettingsAction("データ管理", { onNavigate(AppScreen.DATA) }) }
-        item {
-            SettingsSection("アプリ情報") {
-                Text("地点・履歴は端末内に保存されます。Android自動バックアップは無効です。", style = MaterialTheme.typography.bodySmall)
-                Text("バージョン ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
-            }
+            if (!mapOnly) uiState.registrationMessage?.let { item { FeedbackText(it) } }
         }
     }
 }
@@ -2441,17 +2549,20 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 }
 
 @Composable
-private fun SettingsAction(label: String, onClick: () -> Unit) {
+private fun SettingsAction(label: String, description: String, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         }
     }
@@ -2474,8 +2585,8 @@ private fun PermissionSettingsSummary(presentation: PermissionSettingsPresentati
 }
 
 @Composable
-private fun PermissionSettingRow(item: PermissionSettingItem) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+internal fun PermissionSettingRow(item: PermissionSettingItem, onOpen: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Androidの設定を開く", onClick = onOpen).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2497,6 +2608,7 @@ private fun PermissionSettingRow(item: PermissionSettingItem) {
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
+            Text("›", color = MaterialTheme.colorScheme.primary)
         }
         Text("現在: ${item.currentStatus}", style = MaterialTheme.typography.bodyMedium)
         Text("推奨: ${item.recommendedStatus}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

@@ -1,0 +1,30 @@
+html, body { margin:0; overflow:hidden; }
+/* Do not depend on percentage heights resolving during Android WebView’s first layout. */
+body, #map { position:fixed; top:0; right:0; bottom:0; left:0; }
+body { font: 16px system-ui, sans-serif; color:#192823; }
+#map {
+  background: #e8eeeb;
+  background-image: linear-gradient(#d8e0dc 1px, transparent 1px), linear-gradient(90deg, #d8e0dc 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+#fit, #tile-status, footer { position:absolute; z-index:1000; background:#fff; }
+#fit {
+  top:10px; right:10px; min-height:44px; padding:0 14px;
+  color:#164c3a; border:1px solid #52796b; border-radius:10px;
+  font: inherit; font-weight:650; box-shadow:0 2px 8px #14221a26;
+}
+#tile-status {
+  bottom:34px; left:10px; right:10px; padding:8px 12px;
+  border-radius:8px; box-shadow:0 1px 5px #14221a26; font-size:14px;
+  pointer-events:none;
+}
+footer { bottom:0; right:0; padding:4px 10px; border-radius:8px 0 0 0; font-size:13px; }
+footer a { color:#164c3a; }
+.place-pin {
+  display:grid; place-items:center; background:#196b53; color:#fff;
+  border:2px solid #fff; border-radius:50% 50% 50% 8%; box-sizing:border-box;
+  box-shadow:0 1px 4px #17282088; font:700 12px system-ui;
+}
+.place-list { margin:0; padding-left:20px; max-height:180px; overflow:auto; overflow-wrap:anywhere; font-size:19px; line-height:1.35; font-weight:650; }
+.place-list li + li { margin-top:4px; }
+.place-label { margin:0; overflow-wrap:anywhere; font-size:19px; line-height:1.35; font-weight:650; }

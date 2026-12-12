@@ -597,6 +597,14 @@ class LocationsViewModel(
         _uiState.update { it.copy(importSelectedIndices = if (index in it.importSelectedIndices) it.importSelectedIndices - index else it.importSelectedIndices + index) }
     }
 
+    fun setAllImportCandidates(selected: Boolean) {
+        _uiState.update { state ->
+            val preview = state.importPreview ?: return@update state
+            if (state.isImporting || (selected && !preview.canApply)) return@update state
+            state.copy(importSelectedIndices = if (selected) preview.candidates.indices.toSet() else emptySet())
+        }
+    }
+
     fun confirmImport() {
         val preview = _uiState.value.importPreview ?: return
         if (!preview.canApply || _uiState.value.isImporting) return

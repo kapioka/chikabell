@@ -27,6 +27,12 @@ internal class AiReviewSelection {
     var edits by mutableStateOf<Map<Int, AiPlaceEdits>>(emptyMap())
     var validationError by mutableStateOf<String?>(null)
     fun reset() { selected = emptyMap(); edits = emptyMap(); validationError = null }
+    fun setImportedSelection(candidates: List<AiPlaceToReview>, includeAll: Boolean) {
+        validationError = null
+        selected = if (includeAll) {
+            candidates.mapIndexedNotNull { index, place -> if (place.coordinates.size == 1) index to 0 else null }.toMap()
+        } else emptyMap()
+    }
     fun toggle(index: Int, place: AiPlaceToReview): Boolean {
         validationError = null
         if (index in selected) { selected = selected - index; return true }
@@ -60,6 +66,19 @@ internal fun AiReviewScreen(state: AiSearchState, selection: AiReviewSelection, 
                 Text(state.searchedFor, style = MaterialTheme.typography.bodyMedium)
                 Text("${review?.candidates?.size ?: 0}件の候補", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 state.searchEvidence?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (state.imported && review != null) {
+                    val selectableCount = review.candidates.count { it.coordinates.size == 1 }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            enabled = !state.busy && selection.selected.isNotEmpty(),
+                            onClick = { selection.setImportedSelection(review.candidates, includeAll = false) },
+                        ) { Text("すべて選択解除") }
+                        TextButton(
+                            enabled = !state.busy && selection.selected.size < selectableCount,
+                            onClick = { selection.setImportedSelection(review.candidates, includeAll = true) },
+                        ) { Text("すべて選択") }
+                    }
+                }
             }
             itemsIndexed(review?.candidates.orEmpty()) { index, place ->
                 val selected = index in selection.selected

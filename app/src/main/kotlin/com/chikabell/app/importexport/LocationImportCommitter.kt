@@ -17,6 +17,7 @@ class ImportReviewChanged(val preview: LocationImportPreview) : IllegalStateExce
 /** Shared by file imports and AI review. The final user action authorizes only these drafts. */
 class LocationImportCommitter(
     private val repository: LocationRepository,
+    private val updateMonitoring: Boolean = true,
     private val reconcile: suspend () -> ReconcileResult,
 ) {
     suspend fun commit(selected: List<LocationImportCandidate>, format: TransferFormat): String {
@@ -28,6 +29,7 @@ class LocationImportCommitter(
         return withContext(NonCancellable) {
             repository.addImportedLocations(selected)
             val count = selected.size
+            if (!updateMonitoring) return@withContext "${count}件を保存しました"
             try {
                 when (val result = reconcile()) {
                     is ReconcileResult.Registered -> "${count}件を追加し、通知の設定を更新しました"

@@ -80,6 +80,7 @@ class UiAccessibilityPreviewActivity : ComponentActivity() {
                         onDeleteAllHistory = {},
                         onSelectSharedPlaceCandidate = {},
                         onConfirmSharedPlaceCandidateAndSave = {},
+                        onOpenSavedLocationMap = {},
                         onOpenSharedPlaceMap = {},
                         onOpenSharedPlaceQueryMap = {},
                         onSearchAddressCandidates = {},

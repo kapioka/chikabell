@@ -25,8 +25,8 @@ android {
         applicationId = "com.chikabell.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.2"
+        versionCode = 11
+        versionName = "0.2.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -147,6 +147,8 @@ val allJvmUnitTests = tasks.register<JavaExec>("allJvmUnitTests") {
         "com.chikabell.app.GeofenceEventHandoffTest",
         "com.chikabell.app.NearbyNotificationContentFormatterTest",
         "com.chikabell.app.NearbyDirectionsUrlTest",
+        "com.chikabell.app.SavedLocationMapUrlTest",
+        "com.chikabell.app.SavedPlacesMapDataTest",
         "com.chikabell.app.LocationDetailsExpansionStateTest",
         "com.chikabell.app.FindNearbySavedLocationsUseCaseTest",
         "com.chikabell.app.SharedRegistrationSessionTest",

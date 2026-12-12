@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.chikabell.app.BuildConfig
 import com.chikabell.app.ChikaBellApplication
 import com.chikabell.app.ai.AiImportText
 import com.chikabell.app.ai.AiPlaceToReview
@@ -34,7 +35,10 @@ internal data class LocationImportState(
 internal class LocationImportViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as ChikaBellApplication).container
     private val repository = container.locationRepository
-    private val committer = LocationImportCommitter(repository) { container.reconcileGeofencesUseCase.execute() }
+    private val committer = LocationImportCommitter(
+        repository,
+        updateMonitoring = !BuildConfig.APPLICATION_ID.endsWith(".maptest"),
+    ) { container.reconcileGeofencesUseCase.execute() }
     private val mutable = MutableStateFlow(LocationImportState())
     val state = mutable.asStateFlow()
     val selection = AiReviewSelection()

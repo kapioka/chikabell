@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.BadParcelableException
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,6 +47,7 @@ import com.chikabell.app.share.SharedPlaceConfidence
 import com.chikabell.app.share.SharedPlaceEvent
 import com.chikabell.app.share.SystemAddressCandidateProvider
 import com.chikabell.app.importexport.TransferFormat
+import com.chikabell.app.maps.savedLocationMapUrl
 import com.chikabell.app.importexport.readTransferText
 import java.io.OutputStreamWriter
 import java.security.MessageDigest
@@ -371,25 +373,18 @@ internal fun ChikaBellApp(sharedPlaceEvents: Flow<SharedPlaceDelivery> = emptyFl
                                 viewModel.refreshPermissions()
                             }
                         }
-                        PermissionSettingsAction.OPEN_APP_SETTINGS -> {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null),
-                                ),
+                        PermissionSettingsAction.OPEN_APP_SETTINGS ->
+                            openAndroidSettings(context, appDetailsSettings(context.packageName))
+                        PermissionSettingsAction.OPEN_APP_NOTIFICATION_SETTINGS ->
+                            openAndroidSettings(
+                                context,
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                             )
-                        }
-                        PermissionSettingsAction.OPEN_LOCATION_SETTINGS -> {
-                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                        }
-                        PermissionSettingsAction.OPEN_GOOGLE_PLAY_SERVICES_SETTINGS -> {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", "com.google.android.gms", null),
-                                ),
-                            )
-                        }
+                        PermissionSettingsAction.OPEN_LOCATION_SETTINGS ->
+                            openAndroidSettings(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                        PermissionSettingsAction.OPEN_GOOGLE_PLAY_SERVICES_SETTINGS ->
+                            openAndroidSettings(context, appDetailsSettings("com.google.android.gms"))
                     }
                 },
                 onRegisterGeofences = viewModel::registerActiveGeofences,
@@ -401,11 +396,19 @@ internal fun ChikaBellApp(sharedPlaceEvents: Flow<SharedPlaceDelivery> = emptyFl
                 onExportCsv = { exportCsvLauncher.launch("chikabell-locations.csv") },
                 onConfirmImport = viewModel::confirmImport,
                 onToggleImportCandidate = viewModel::toggleImportCandidate,
+                onSetAllImportCandidates = viewModel::setAllImportCandidates,
+                mapOnly = BuildConfig.APPLICATION_ID.endsWith(".maptest"),
                 onCancelImport = viewModel::cancelImport,
                 onHistoryFilterChange = viewModel::updateHistoryFilter,
                 onDeleteAllHistory = viewModel::deleteAllHistory,
                 onSelectSharedPlaceCandidate = viewModel::selectSharedPlaceCandidate,
                 onConfirmSharedPlaceCandidateAndSave = viewModel::confirmSharedPlaceCandidateAndSave,
+                onOpenSavedLocationMap = { location ->
+                    val url = savedLocationMapUrl(location.latitude, location.longitude)
+                    if (url == null || !openMapUri(context, Uri.parse(url))) {
+                        Toast.makeText(context, R.string.saved_location_map_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onOpenSharedPlaceMap = {
                     if (openSharedPlaceInMap(context, uiState.form.latitude, uiState.form.longitude)) {
                         viewModel.markExternalMapOpened()
@@ -457,6 +460,18 @@ private fun openMapUri(context: Context, uri: Uri): Boolean {
     return runCatching { context.startActivity(intent) }.isSuccess
 }
 
+private fun appDetailsSettings(packageName: String): Intent =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+
+private fun openAndroidSettings(context: Context, preferred: Intent) {
+    for (intent in listOf(preferred, appDetailsSettings(context.packageName), Intent(Settings.ACTION_SETTINGS))
+        .distinctBy { it.action to it.data }
+    ) {
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    android.widget.Toast.makeText(context, "Androidの設定を開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
+}
+
 private fun writeTransferText(context: Context, uri: Uri, content: String) {
     val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("出力先を開けません")
     OutputStreamWriter(stream, Charsets.UTF_8).use { it.write(content) }
@@ -505,6 +520,7 @@ private fun ChikaBellPreview() {
                 onDeleteAllHistory = {},
                 onSelectSharedPlaceCandidate = {},
                 onConfirmSharedPlaceCandidateAndSave = {},
+                onOpenSavedLocationMap = {},
                 onOpenSharedPlaceMap = {},
                 onOpenSharedPlaceQueryMap = {},
                 onSearchAddressCandidates = {},

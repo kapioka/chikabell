@@ -2,4 +2,12 @@
 <resources>
     <string name="app_name">ちかベル</string>
     <string name="nearby_action_directions">経路を見る</string>
+    <string name="saved_location_show_on_map">マップで表示</string>
+    <string name="saved_location_map_unavailable">地図を開けませんでした</string>
+    <string name="saved_places_map_open">登録地点を地図で見る</string>
+    <string name="saved_places_map_title">登録地点の地図</string>
+    <string name="saved_places_map_back">地点一覧に戻る</string>
+    <string name="saved_places_map_count">登録地点 %1$d 件 ・ ピンを押すと名前を表示</string>
+    <string name="saved_places_map_empty">地図に表示できる登録地点がありません</string>
+    <string name="saved_places_map_omitted">座標が無効な %1$d 件は表示できません</string>
 </resources>
