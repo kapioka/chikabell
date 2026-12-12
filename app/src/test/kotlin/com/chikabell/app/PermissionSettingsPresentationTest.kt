@@ -91,6 +91,23 @@ class PermissionSettingsPresentationTest {
         )
     }
 
+    @Test
+    fun settingsRowsRouteToTheirOwnAndroidDestinationEvenWhenAlreadyGranted() {
+        val presentation = permissionSettingsPresentation(readySnapshot(), unrestrictedBattery())
+        assertEquals(
+            mapOf(
+                "通知" to PermissionSettingsAction.OPEN_APP_NOTIFICATION_SETTINGS,
+                "位置情報" to PermissionSettingsAction.OPEN_APP_SETTINGS,
+                "バックグラウンド位置情報" to PermissionSettingsAction.OPEN_APP_SETTINGS,
+                "端末の位置情報" to PermissionSettingsAction.OPEN_LOCATION_SETTINGS,
+                "Google Play services" to PermissionSettingsAction.OPEN_GOOGLE_PLAY_SERVICES_SETTINGS,
+                "活動認識" to PermissionSettingsAction.OPEN_APP_SETTINGS,
+                "バッテリーのバックグラウンド制限" to PermissionSettingsAction.OPEN_APP_SETTINGS,
+            ),
+            presentation.items.associate { it.title to it.action },
+        )
+    }
+
     private fun readySnapshot() = PermissionSnapshot(
         notificationPermission = NotificationPermissionStatus.Granted,
         foregroundLocation = ForegroundLocationStatus.Precise,

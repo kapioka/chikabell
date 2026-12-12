@@ -33,6 +33,7 @@ internal fun DataManagementScreen(
     onConfirmImport: () -> Unit,
     onToggleImportCandidate: (Int) -> Unit,
     onCancelImport: () -> Unit,
+    onSetAllImportCandidates: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val preview = uiState.importPreview
@@ -63,7 +64,16 @@ internal fun DataManagementScreen(
             ) {
                 item {
                     WorkflowSectionTitle("登録前の最終確認", "場所・位置・通知内容を確認してください。不要な候補は選択を外せます。")
-                    Spacer(Modifier.height(12.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { onSetAllImportCandidates(false) },
+                            enabled = uiState.importSelectedIndices.isNotEmpty() && !uiState.isImporting,
+                        ) { Text("すべて選択解除") }
+                        TextButton(
+                            onClick = { onSetAllImportCandidates(true) },
+                            enabled = preview.canApply && uiState.importSelectedIndices.size < preview.candidates.size && !uiState.isImporting,
+                        ) { Text("すべて選択") }
+                    }
                     Text("読み込み ${preview.totalCount}件 · 新規 ${preview.candidates.size}件 · 重複 ${preview.duplicateCount}件", style = MaterialTheme.typography.bodyMedium)
                     Text("重複する地点は追加されません。既存地点の削除・上書きは行いません。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

@@ -132,6 +132,26 @@ class AiWorkflowUiDeviceTest {
         compose.onNodeWithText("データ管理").assertIsDisplayed()
     }
 
+    @Test fun fileImportCanClearAllAndSelectAnIndividualPlaceAgain() {
+        val input = LocationTransferCodec.encodeImportJson(listOf(
+            place.record,
+            place.record.copy(name = "もう一つの架空施設", latitude = 34.5),
+        ))
+        compose.setContent {
+            ChikaBellTheme { DataManagementScreen(LocationsUiState(), {}, {}, {}, {}, {}, {}) }
+        }
+        compose.onNodeWithText("JSON・CSVから追加").performClick()
+        compose.onNodeWithText("JSON本文を入力・編集").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(input)
+        compose.onNodeWithText("取り込む場所を確認").performClick()
+        compose.onNodeWithText("すべて選択").assertExists().performClick()
+        compose.onNodeWithText("選択した2件を登録").assertIsEnabled()
+        compose.onNodeWithText("すべて選択解除").performClick()
+        compose.onNodeWithText("選択した0件を登録").assertIsNotEnabled()
+        compose.onNodeWithText("架空の施設").performScrollTo().performClick()
+        compose.onNodeWithText("選択した1件を登録").assertIsEnabled()
+    }
+
     @Test fun pasteAtLargeFontInShortViewportRetainsEditorAndAction() {
         compose.setContent {
             val density = LocalDensity.current

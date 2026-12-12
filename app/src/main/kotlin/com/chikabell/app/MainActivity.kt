@@ -373,25 +373,18 @@ internal fun ChikaBellApp(sharedPlaceEvents: Flow<SharedPlaceDelivery> = emptyFl
                                 viewModel.refreshPermissions()
                             }
                         }
-                        PermissionSettingsAction.OPEN_APP_SETTINGS -> {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null),
-                                ),
+                        PermissionSettingsAction.OPEN_APP_SETTINGS ->
+                            openAndroidSettings(context, appDetailsSettings(context.packageName))
+                        PermissionSettingsAction.OPEN_APP_NOTIFICATION_SETTINGS ->
+                            openAndroidSettings(
+                                context,
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                             )
-                        }
-                        PermissionSettingsAction.OPEN_LOCATION_SETTINGS -> {
-                            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                        }
-                        PermissionSettingsAction.OPEN_GOOGLE_PLAY_SERVICES_SETTINGS -> {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", "com.google.android.gms", null),
-                                ),
-                            )
-                        }
+                        PermissionSettingsAction.OPEN_LOCATION_SETTINGS ->
+                            openAndroidSettings(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                        PermissionSettingsAction.OPEN_GOOGLE_PLAY_SERVICES_SETTINGS ->
+                            openAndroidSettings(context, appDetailsSettings("com.google.android.gms"))
                     }
                 },
                 onRegisterGeofences = viewModel::registerActiveGeofences,
@@ -403,6 +396,8 @@ internal fun ChikaBellApp(sharedPlaceEvents: Flow<SharedPlaceDelivery> = emptyFl
                 onExportCsv = { exportCsvLauncher.launch("chikabell-locations.csv") },
                 onConfirmImport = viewModel::confirmImport,
                 onToggleImportCandidate = viewModel::toggleImportCandidate,
+                onSetAllImportCandidates = viewModel::setAllImportCandidates,
+                mapOnly = BuildConfig.APPLICATION_ID.endsWith(".maptest"),
                 onCancelImport = viewModel::cancelImport,
                 onHistoryFilterChange = viewModel::updateHistoryFilter,
                 onDeleteAllHistory = viewModel::deleteAllHistory,
@@ -463,6 +458,18 @@ private fun openMapUri(context: Context, uri: Uri): Boolean {
         Intent(Intent.ACTION_VIEW, uri)
     }
     return runCatching { context.startActivity(intent) }.isSuccess
+}
+
+private fun appDetailsSettings(packageName: String): Intent =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+
+private fun openAndroidSettings(context: Context, preferred: Intent) {
+    for (intent in listOf(preferred, appDetailsSettings(context.packageName), Intent(Settings.ACTION_SETTINGS))
+        .distinctBy { it.action to it.data }
+    ) {
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    android.widget.Toast.makeText(context, "Androidの設定を開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
 }
 
 private fun writeTransferText(context: Context, uri: Uri, content: String) {
