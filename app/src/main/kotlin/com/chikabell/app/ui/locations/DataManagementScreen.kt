@@ -129,30 +129,24 @@ internal fun DataManagementScreen(
         return
     }
     WorkflowScaffold(title = "データ管理", onBack = onBack, modifier = modifier) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             uiState.registrationMessage?.let { item {
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
                     Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 }
             } }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("地点データ", style = MaterialTheme.typography.titleLarge)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WorkflowSectionTitle("追加する")
-                        DataTransferAction("JSON・CSVから追加", "JSONの貼り付け、バックアップや編集済みCSVの読み込み") {
-                            LocationImportActivity.open(context)
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DataTransferAction("バックアップを保存（JSON）", "地点をファイルに保存", onExportJson)
+                    DataTransferAction("JSON・CSVから追加", "バックアップの読み込み・JSONの貼り付け") {
+                        LocationImportActivity.open(context)
                     }
-                    HorizontalDivider()
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WorkflowSectionTitle("書き出す")
-                        DataTransferAction("バックアップを保存（JSON）",
-                            "登録済みの地点を保存します。読み込むときは「JSON・CSVから追加」を使います。", onExportJson)
-                        DataTransferAction("PC編集用CSVを書き出す",
-                            "PCで編集できる形式で保存します。編集したCSVも「JSON・CSVから追加」から読み込めます。", onExportCsv)
-                        Text("保存したファイルには位置情報やメモが含まれます。安全な場所で管理してください。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    DataTransferAction("PC編集用CSVを書き出す", "PCで編集できる形式で保存", onExportCsv)
+                    Text(
+                        "ファイルには位置情報やメモが含まれます。Androidの自動バックアップは無効です。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -161,8 +155,20 @@ internal fun DataManagementScreen(
 
 @Composable
 private fun DataTransferAction(label: String, description: String, onClick: () -> Unit) {
-    Column {
-        OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
-        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
