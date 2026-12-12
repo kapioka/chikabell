@@ -86,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +96,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.chikabell.app.BuildConfig
+import com.chikabell.app.R
 import com.chikabell.app.domain.model.DeliveryStatus
 import com.chikabell.app.domain.model.NotificationHistory
 import com.chikabell.app.domain.model.HistoryFilter
@@ -115,7 +117,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class AppScreen { LOCATIONS, HISTORY, SETTINGS, LOCATION_EDIT, PRESETS, DATA }
+private enum class AppScreen { LOCATIONS, SAVED_PLACES_MAP, HISTORY, SETTINGS, LOCATION_EDIT, PRESETS, DATA }
 
 internal enum class LocationSortMode(val label: String) {
     REGISTRATION("登録順"),
@@ -217,6 +219,7 @@ fun LocationsScreen(
     onDeleteAllHistory: () -> Unit,
     onSelectSharedPlaceCandidate: (Int) -> Unit,
     onConfirmSharedPlaceCandidateAndSave: () -> Unit,
+    onOpenSavedLocationMap: (SavedLocation) -> Unit,
     onOpenSharedPlaceMap: () -> Unit,
     onOpenSharedPlaceQueryMap: () -> Unit,
     onSearchAddressCandidates: () -> Unit,
@@ -254,6 +257,7 @@ fun LocationsScreen(
     BackHandler(enabled = screen !in listOf(AppScreen.LOCATIONS, AppScreen.HISTORY, AppScreen.SETTINGS)) {
         when (screen) {
             AppScreen.PRESETS, AppScreen.DATA -> navigate(AppScreen.SETTINGS)
+            AppScreen.SAVED_PLACES_MAP -> navigate(AppScreen.LOCATIONS)
             AppScreen.LOCATION_EDIT -> navigateHome()
             else -> navigateHome()
         }
@@ -403,6 +407,12 @@ fun LocationsScreen(
             onFormChange = onFormChange,
             onFindNearbySavedLocations = onFindNearbySavedLocations,
             onCloseNearbySavedLocations = onCloseNearbySavedLocations,
+            onOpenSavedLocationMap = onOpenSavedLocationMap,
+            modifier = modifier,
+        )
+        AppScreen.SAVED_PLACES_MAP -> SavedPlacesMapScreen(
+            locations = uiState.locations,
+            onBack = { navigate(AppScreen.LOCATIONS) },
             modifier = modifier,
         )
         AppScreen.HISTORY -> MainScaffold(
@@ -523,6 +533,7 @@ private fun LocationsHomeScreen(
     onFormChange: (LocationFormState) -> Unit,
     onFindNearbySavedLocations: () -> Unit,
     onCloseNearbySavedLocations: () -> Unit,
+    onOpenSavedLocationMap: (SavedLocation) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -718,6 +729,16 @@ private fun LocationsHomeScreen(
                     }
                 }
             }
+            if (uiState.locations.isNotEmpty() && selectedIds.isEmpty()) {
+                OutlinedButton(
+                    onClick = { onNavigate(AppScreen.SAVED_PLACES_MAP) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.saved_places_map_open))
+                }
+            }
             if (sortMode == LocationSortMode.DISTANCE) {
                 when (val nearbySearch = uiState.nearbySearch) {
                     NearbySearchUiState.Hidden,
@@ -770,6 +791,7 @@ private fun LocationsHomeScreen(
                             onClearSnooze = { onClearSnooze(location.id) },
                             onEdit = { onEdit(location) },
                             onDelete = { pendingDelete = location },
+                            onOpenMap = { onOpenSavedLocationMap(location) },
                         )
                     }
                 }
@@ -961,7 +983,7 @@ private fun MonitoringSummary(uiState: LocationsUiState, onOpenSettings: () -> U
     }
 }
 @Composable
-private fun LocationListRow(
+internal fun LocationListRow(
     location: SavedLocation,
     distanceMeters: Float?,
     selected: Boolean,
@@ -972,6 +994,7 @@ private fun LocationListRow(
     onClearSnooze: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onOpenMap: () -> Unit,
 ) {
     var menuOpen by rememberSaveable(location.id) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1030,6 +1053,14 @@ private fun LocationListRow(
                     }
                 }
                 if (detailsExpanded) {
+                    OutlinedButton(
+                        onClick = onOpenMap,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.saved_location_show_on_map))
+                    }
                     LocationNotificationSummary(location = location)
                 }
                 if (location.nearbyState == NearbyState.SNOOZED &&

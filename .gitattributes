@@ -15,3 +15,7 @@
 *.bat text eol=crlf
 *.zip binary
 *.jar binary
+
+# Preserve the upstream Leaflet bytes so their published integrity hashes match.
+app/src/main/assets/places-map/leaflet.css -text whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
+app/src/main/assets/places-map/leaflet.js -text

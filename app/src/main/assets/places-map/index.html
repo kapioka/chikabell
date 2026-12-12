@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cyberjapandata.gsi.go.jp; base-uri 'none'; form-action 'none'">
+  <title>登録地点の地図</title>
+  <link rel="stylesheet" href="leaflet.css">
+  <link rel="stylesheet" href="map.css">
+  <script defer src="leaflet.js"></script>
+  <script defer src="places.js"></script>
+</head>
+<body>
+  <main id="map" aria-label="登録地点の地図"></main>
+  <button id="fit" type="button">全件表示</button>
+  <div id="tile-status" role="status" hidden>背景地図を表示できません。ピンは確認できます。</div>
+  <footer><a href="https://maps.gsi.go.jp/development/ichiran.html">出典：国土地理院</a></footer>
+</body>
+</html>

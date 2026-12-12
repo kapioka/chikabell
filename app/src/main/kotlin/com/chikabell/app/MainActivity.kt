@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.BadParcelableException
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,6 +47,7 @@ import com.chikabell.app.share.SharedPlaceConfidence
 import com.chikabell.app.share.SharedPlaceEvent
 import com.chikabell.app.share.SystemAddressCandidateProvider
 import com.chikabell.app.importexport.TransferFormat
+import com.chikabell.app.maps.savedLocationMapUrl
 import com.chikabell.app.importexport.readTransferText
 import java.io.OutputStreamWriter
 import java.security.MessageDigest
@@ -406,6 +408,12 @@ internal fun ChikaBellApp(sharedPlaceEvents: Flow<SharedPlaceDelivery> = emptyFl
                 onDeleteAllHistory = viewModel::deleteAllHistory,
                 onSelectSharedPlaceCandidate = viewModel::selectSharedPlaceCandidate,
                 onConfirmSharedPlaceCandidateAndSave = viewModel::confirmSharedPlaceCandidateAndSave,
+                onOpenSavedLocationMap = { location ->
+                    val url = savedLocationMapUrl(location.latitude, location.longitude)
+                    if (url == null || !openMapUri(context, Uri.parse(url))) {
+                        Toast.makeText(context, R.string.saved_location_map_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onOpenSharedPlaceMap = {
                     if (openSharedPlaceInMap(context, uiState.form.latitude, uiState.form.longitude)) {
                         viewModel.markExternalMapOpened()
@@ -505,6 +513,7 @@ private fun ChikaBellPreview() {
                 onDeleteAllHistory = {},
                 onSelectSharedPlaceCandidate = {},
                 onConfirmSharedPlaceCandidateAndSave = {},
+                onOpenSavedLocationMap = {},
                 onOpenSharedPlaceMap = {},
                 onOpenSharedPlaceQueryMap = {},
                 onSearchAddressCandidates = {},
