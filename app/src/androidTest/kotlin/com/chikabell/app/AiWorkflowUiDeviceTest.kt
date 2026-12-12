@@ -144,7 +144,10 @@ class AiWorkflowUiDeviceTest {
         compose.onNodeWithText("JSON本文を入力・編集").performScrollTo().performClick()
         compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(input)
         compose.onNodeWithText("取り込む場所を確認").performClick()
-        compose.onNodeWithText("すべて選択").assertExists().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("すべて選択").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("すべて選択").performClick()
         compose.onNodeWithText("選択した2件を登録").assertIsEnabled()
         compose.onNodeWithText("すべて選択解除").performClick()
         compose.onNodeWithText("選択した0件を登録").assertIsNotEnabled()
