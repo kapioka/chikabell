@@ -6,6 +6,8 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -16,6 +18,8 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -44,6 +49,7 @@ import com.chikabell.app.R
 import com.chikabell.app.domain.model.SavedLocation
 import com.chikabell.app.maps.canShowOnPlacesMap
 import com.chikabell.app.maps.savedPlacesMapJson
+import com.chikabell.app.maps.savedLocationMapUrl
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.delay
 
@@ -107,10 +113,16 @@ internal fun SavedPlacesMapScreen(
                     delay(6_000)
                     if (status == MapStatus.LOADING) status = MapStatus.FAILED
                 }
+                if (status == MapStatus.READY) {
+                    TextButton(
+                        onClick = { status = MapStatus.FAILED },
+                        modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp),
+                    ) { Text("地図が出ないとき") }
+                }
                 Box(Modifier.weight(1f).fillMaxSize()) {
                     if (status != MapStatus.FAILED) {
                         key(payload, attempt) {
-                            PlacesMapWebView(payload, Modifier.fillMaxSize()) { status = it }
+                            PlacesMapWebView(payload, softwareFallback = attempt % 2 == 1, modifier = Modifier.fillMaxSize()) { status = it }
                         }
                     }
                     when (status) {
@@ -122,6 +134,17 @@ internal fun SavedPlacesMapScreen(
                         ) {
                             Text("登録地点の地図を開けませんでした。")
                             TextButton(onClick = { attempt++ }) { Text("もう一度読み込む") }
+                            Text("下の一覧から個別の地図を開けます。")
+                            val context = LocalContext.current
+                            LazyColumn(Modifier.weight(1f, fill = false)) {
+                                items(locations.filter(SavedLocation::canShowOnPlacesMap)) { location ->
+                                    TextButton(onClick = {
+                                        val uri = savedLocationMapUrl(location.latitude, location.longitude)
+                                            ?.let(Uri::parse) ?: return@TextButton
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                                    }) { Text(location.name) }
+                                }
+                            }
                         }
                     }
                 }
@@ -135,11 +158,13 @@ private const val PAYLOAD_MARKER = "CHIKABELL_MAP_PAYLOAD"
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun PlacesMapWebView(payload: String, modifier: Modifier, onStatus: (MapStatus) -> Unit) {
+private fun PlacesMapWebView(payload: String, softwareFallback: Boolean, modifier: Modifier, onStatus: (MapStatus) -> Unit) {
     AndroidView(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                if (softwareFallback) setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 settings.javaScriptEnabled = true // Bundled map code only; there is no JavaScript interface.
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
@@ -180,10 +205,7 @@ private fun PlacesMapWebView(payload: String, modifier: Modifier, onStatus: (Map
 
                     override fun onPageFinished(view: WebView, url: String) {
                         if (url != MAP_PAGE) return
-                        view.evaluateJavascript("document.documentElement.dataset.mapReady === 'true'") { status ->
-                            if (status == "true") onStatus(MapStatus.READY)
-                            else onStatus(MapStatus.FAILED)
-                        }
+                        waitForVisibleMap(view, triesRemaining = 30, onStatus = onStatus)
                     }
 
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -199,9 +221,28 @@ private fun PlacesMapWebView(payload: String, modifier: Modifier, onStatus: (Map
             }
         },
         onRelease = { view ->
+            view.tag = RELEASED
             view.destroy()
         },
     )
+}
+
+private const val RELEASED = "map-released"
+
+private fun waitForVisibleMap(view: WebView, triesRemaining: Int, onStatus: (MapStatus) -> Unit) {
+    if (view.tag == RELEASED || triesRemaining <= 0) return
+    view.evaluateJavascript("document.documentElement.dataset.mapReady === 'true'") { ready ->
+        if (view.tag == RELEASED) return@evaluateJavascript
+        if (ready == "true") {
+            view.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    if (view.tag != RELEASED) onStatus(MapStatus.READY)
+                }
+            })
+        } else {
+            view.postDelayed({ waitForVisibleMap(view, triesRemaining - 1, onStatus) }, 150)
+        }
+    }
 }
 
 private fun blocked(): WebResourceResponse = WebResourceResponse(

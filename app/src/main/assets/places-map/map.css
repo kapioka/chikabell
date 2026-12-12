@@ -1,4 +1,6 @@
-html, body, #map { height:100%; width:100%; margin:0; }
+html, body { margin:0; overflow:hidden; }
+/* Do not depend on percentage heights resolving during Android WebView’s first layout. */
+body, #map { position:fixed; top:0; right:0; bottom:0; left:0; }
 body { font: 16px system-ui, sans-serif; color:#192823; }
 #map {
   background: #e8eeeb;

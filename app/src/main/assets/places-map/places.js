@@ -115,16 +115,20 @@ function configureMap() {
         }
     }
 
-    let usableSize = document.getElementById("map").clientWidth > 0 && document.getElementById("map").clientHeight > 0;
-    if (typeof ResizeObserver !== "undefined") {
-        const observed = new ResizeObserver(items => {
-            const bounds = items[0].contentRect;
-            if (!bounds.width || !bounds.height) { usableSize = false; return; }
+    const mapElement = document.getElementById("map");
+    let usableSize = mapElement.clientWidth > 0 && mapElement.clientHeight > 0;
+    function updateViewport() {
+        const nextUsable = mapElement.clientWidth > 0 && mapElement.clientHeight > 0;
+        if (nextUsable) {
             map.invalidateSize({pan: false});
-            if (!usableSize) fit();
-            usableSize = true;
-        });
-        observed.observe(document.getElementById("map"));
+            if (!usableSize || document.documentElement.dataset.mapReady !== "true") fit();
+        }
+        usableSize = nextUsable;
+    }
+    window.addEventListener("resize", updateViewport);
+    if (typeof ResizeObserver !== "undefined") {
+        const observed = new ResizeObserver(updateViewport);
+        observed.observe(mapElement);
     }
     return showSavedPlaces;
 }
@@ -135,6 +139,27 @@ if (typeof window !== "undefined") {
     const payload = document.querySelector('meta[name="chikabell-map-payload"]')?.content;
     if (payload && payload !== "CHIKABELL_MAP_PAYLOAD") {
         configureMap()(payload);
-        document.documentElement.dataset.mapReady = "true";
+        const mapElement = document.getElementById("map");
+        const markReady = () => {
+            const mapRect = mapElement.getBoundingClientRect();
+            const markers = mapElement.querySelectorAll(".leaflet-marker-icon");
+            const attribution = document.querySelector("footer").getBoundingClientRect();
+            const validViewport = mapRect.width > 0 && mapRect.height > 0 &&
+                Math.abs(mapRect.bottom - window.innerHeight) <= 2 &&
+                attribution.height > 0 && attribution.bottom <= window.innerHeight + 2 &&
+                attribution.top >= 0;
+            const hasVisiblePin = Array.from(markers).some(marker => {
+                const rect = marker.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0 &&
+                    rect.right > mapRect.left && rect.left < mapRect.right &&
+                    rect.bottom > mapRect.top && rect.top < mapRect.bottom;
+            });
+            if (validViewport && hasVisiblePin) {
+                document.documentElement.dataset.mapReady = "true";
+            } else {
+                requestAnimationFrame(markReady);
+            }
+        };
+        requestAnimationFrame(markReady);
     }
 }
