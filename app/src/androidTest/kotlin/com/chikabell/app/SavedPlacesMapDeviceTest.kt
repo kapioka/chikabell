@@ -22,6 +22,7 @@ class SavedPlacesMapDeviceTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("地図が出ないとき").performClick()
+        compose.onNodeWithText("地図画面を開けませんでした。登録地点は保存済みです。").assertIsDisplayed()
         compose.onNodeWithText("下の一覧から個別の地図を開けます。").assertIsDisplayed()
         compose.onNodeWithText("もう一度読み込む").performClick()
         compose.waitUntil(timeoutMillis = 8_000) {
@@ -31,6 +32,7 @@ class SavedPlacesMapDeviceTest {
     }
 
     @Test fun opensAllPlacesIncludingTheOneWithNotificationsOffAndReturnsToList() {
+        compose.onNodeWithText("通知オフ").assertIsDisplayed()
         compose.onNodeWithText("登録地点を地図で見る").assertIsDisplayed().performClick()
         compose.onNodeWithText("登録地点の地図").assertIsDisplayed()
         compose.onNodeWithText("登録地点 2 件 ・ ピンを押すと名前を表示").assertIsDisplayed()

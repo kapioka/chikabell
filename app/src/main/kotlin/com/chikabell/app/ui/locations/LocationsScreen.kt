@@ -983,10 +983,23 @@ private fun MonitoringSummary(uiState: LocationsUiState, onOpenSettings: () -> U
     val enabled = uiState.locations.count(SavedLocation::enabled)
     val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
     val hasError = uiState.locations.any { it.enabled && it.registrationStatus == RegistrationStatus.ERROR }
+    if (enabled == 0) return
+    val required = uiState.permissionSnapshot?.let {
+        permissionSettingsPresentation(it, uiState.backgroundRestriction)
+            .items.firstOrNull { item -> item.health == PermissionSettingHealth.ACTION_REQUIRED }
+    }
+    val label = when {
+        required != null -> "${required.title}：要確認"
+        hasError -> "監視エラー：詳細"
+        registered < enabled -> "監視準備 $registered/$enabled 件"
+        else -> "監視中 $registered 件"
+    }
     TextButton(onClick = onOpenSettings) {
         Text(
-            if (hasError) "監視の状態を確認" else "監視中 $registered/$enabled 件",
-            color = if (hasError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (hasError || required != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelMedium,
         )
     }
@@ -1047,6 +1060,13 @@ internal fun LocationListRow(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        if (showMonitoring && !location.enabled) {
+                            Text(
+                                "通知オフ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Icon(
                             imageVector = if (detailsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = null,

@@ -132,7 +132,7 @@ internal fun SavedPlacesMapScreen(
                             modifier = Modifier.align(Alignment.Center).padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text("登録地点の地図を開けませんでした。")
+                            Text("地図画面を開けませんでした。登録地点は保存済みです。")
                             TextButton(onClick = { attempt++ }) { Text("もう一度読み込む") }
                             Text("下の一覧から個別の地図を開けます。")
                             val context = LocalContext.current
