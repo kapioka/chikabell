@@ -42,4 +42,5 @@ data class LocationEntity(
     val lastAccuracyMeters: Float? = null,
     val lastSpeedMetersPerSecond: Float? = null,
     val lastNotificationDistanceMeters: Float? = null,
+    val periodSpec: String? = null,
 )

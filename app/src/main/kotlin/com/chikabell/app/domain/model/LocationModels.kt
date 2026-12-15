@@ -34,6 +34,7 @@ data class SavedLocation(
     val lastSpeedMetersPerSecond: Float? = null,
     val lastNotificationDistanceMeters: Float? = null,
     val tags: List<LocationTag> = emptyList(),
+    val periodSpec: String? = null,
 )
 
 data class LocationDraft @JvmOverloads constructor(
@@ -49,6 +50,7 @@ data class LocationDraft @JvmOverloads constructor(
     val sourceUrl: String? = null,
     val sourceText: String? = null,
     val tags: List<String> = emptyList(),
+    val periodSpec: String? = null,
 )
 
 data class LocationTag(

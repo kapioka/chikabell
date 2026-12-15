@@ -43,6 +43,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("chikaPeriodQa").orNull == "true") {
+                applicationIdSuffix = ".periodqa"
+                manifestPlaceholders["debugAppLabel"] = "ちかベル 期間テスト"
+            } else {
+                manifestPlaceholders["debugAppLabel"] = "@string/app_name"
+            }
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")

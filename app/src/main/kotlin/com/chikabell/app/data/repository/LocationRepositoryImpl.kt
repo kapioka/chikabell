@@ -14,6 +14,7 @@ import com.chikabell.app.domain.model.SourceType
 import com.chikabell.app.domain.model.TagRules
 import com.chikabell.app.domain.model.TransitionType
 import com.chikabell.app.domain.repository.LocationRepository
+import com.chikabell.app.domain.model.isWithinNotificationPeriod
 import java.util.UUID
 import com.chikabell.app.importexport.LocationImportCandidate
 import com.chikabell.app.importexport.LocationImportPlanner
@@ -38,7 +39,9 @@ class LocationRepositoryImpl(
 
     override suspend fun getEnabledLocations(): List<SavedLocation> {
         refreshTransientStates()
+        val now = System.currentTimeMillis()
         return locationDao.getEnabledWithTagsOnce().map(LocationWithTags::toDomain)
+            .filter { it.isWithinNotificationPeriod(now) }
     }
 
     override suspend fun getLocationById(id: String): SavedLocation? {
@@ -61,6 +64,7 @@ class LocationRepositoryImpl(
                 loiteringDelayMs = draft.loiteringDelaySeconds * 1_000,
                 cooldownMinutes = draft.cooldownMinutes,
                 enabled = draft.enabled,
+                periodSpec = draft.periodSpec,
                 sourceType = draft.sourceType.name,
                 sourceUrl = draft.sourceUrl,
                 sourceText = draft.sourceText,
@@ -100,6 +104,7 @@ class LocationRepositoryImpl(
                 loiteringDelayMs = draft.loiteringDelaySeconds * 1_000,
                 cooldownMinutes = draft.cooldownMinutes,
                 enabled = draft.enabled,
+                periodSpec = draft.periodSpec,
                 sourceType = draft.sourceType.name,
                 sourceUrl = draft.sourceUrl,
                 sourceText = draft.sourceText,
@@ -131,6 +136,7 @@ class LocationRepositoryImpl(
                 loiteringDelayMs = draft.loiteringDelaySeconds * 1_000,
                 cooldownMinutes = draft.cooldownMinutes,
                 enabled = draft.enabled,
+                periodSpec = draft.periodSpec,
                 updatedAt = System.currentTimeMillis(),
             ),
         )
@@ -311,6 +317,7 @@ private fun LocationEntity.toDomain(tags: List<LocationTag>): SavedLocation {
         loiteringDelayMs = loiteringDelayMs,
         cooldownMinutes = cooldownMinutes,
         enabled = enabled,
+        periodSpec = periodSpec,
         sourceType = SourceType.valueOf(sourceType),
         sourceUrl = sourceUrl,
         sourceText = sourceText,
@@ -357,6 +364,7 @@ private fun SavedLocation.toEntity(): LocationEntity {
         loiteringDelayMs = loiteringDelayMs,
         cooldownMinutes = cooldownMinutes,
         enabled = enabled,
+        periodSpec = periodSpec,
         sourceType = sourceType.name,
         sourceUrl = sourceUrl,
         sourceText = sourceText,

@@ -6,6 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.chikabell.app.domain.model.LocationDraft
+import com.chikabell.app.domain.model.hasExpired
+import com.chikabell.app.domain.model.hasExpired
+import com.chikabell.app.domain.model.NotificationPeriod
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import com.chikabell.app.domain.model.SavedLocation
 import com.chikabell.app.domain.repository.LocationRepository
 import com.chikabell.app.domain.repository.HistoryRepository
@@ -163,7 +170,7 @@ internal fun LocationFormState.hasUserAuthoredLocationDraft(): Boolean {
         radiusMeters != defaults.radiusMeters ||
         loiteringDelaySeconds != defaults.loiteringDelaySeconds ||
         cooldownHours != defaults.cooldownHours ||
-        enabled != defaults.enabled
+        enabled != defaults.enabled || periodSpec != null
 }
 
 private fun sharedPlaceSearchInput(
@@ -232,6 +239,18 @@ class LocationsViewModel(
     private var addressSearchGeneration: String? = null
 
     init {
+        viewModelScope.launch {
+            _uiState.map { state -> state.locations.mapNotNull { it.periodSpec }.toSet() }
+                .distinctUntilChanged().collectLatest { specs ->
+                    val now = System.currentTimeMillis()
+                    specs.mapNotNull(NotificationPeriod::parse)
+                        .flatMap { listOf(it.start, it.endExclusive) }.filter { it > now }.distinct().sorted()
+                        .forEach { boundary ->
+                            delay((boundary - System.currentTimeMillis()).coerceAtLeast(0L))
+                            _uiState.update { it.copy(periodClock = System.currentTimeMillis()) }
+                        }
+                }
+        }
         val repairedRegistrationState = repairInterruptedSharedResolution(_uiState.value)
         if (repairedRegistrationState != _uiState.value) {
             mutateRegistrationState { repairedRegistrationState }
@@ -239,7 +258,7 @@ class LocationsViewModel(
         refreshPermissions()
         viewModelScope.launch {
             repository.observeLocations().collect { locations ->
-                _uiState.update { it.copy(locations = locations) }
+                _uiState.update { it.copy(locations = locations, periodClock = System.currentTimeMillis()) }
                 if (locations.any { it.snoozedUntil != null && it.snoozedUntil <= System.currentTimeMillis() }) {
                     repository.refreshExpiredSnoozes()
                 }
@@ -644,6 +663,7 @@ class LocationsViewModel(
                     loiteringDelaySeconds = ((location.loiteringDelayMs ?: 60_000) / 1_000).toString(),
                     cooldownHours = CooldownHours.format(location.cooldownMinutes),
                     enabled = location.enabled,
+                    periodSpec = location.periodSpec,
                     sourceType = location.sourceType,
                     sourceUrl = location.sourceUrl,
                     sourceText = location.sourceText,
@@ -998,7 +1018,7 @@ class LocationsViewModel(
 
     fun findNearbySavedLocations() {
         nearbySearchJob?.cancel()
-        val locations = _uiState.value.locations
+        val locations = _uiState.value.locations.filterNot { it.hasExpired(System.currentTimeMillis()) }
         if (locations.isEmpty()) {
             _uiState.update {
                 it.copy(
@@ -1281,6 +1301,7 @@ private fun changedRegistrationFields(
     if (previous.loiteringDelaySeconds != next.loiteringDelaySeconds) add(RegistrationField.LOITERING_DELAY)
     if (previous.cooldownHours != next.cooldownHours) add(RegistrationField.COOLDOWN)
     if (previous.enabled != next.enabled) add(RegistrationField.ENABLED)
+    if (previous.periodSpec != next.periodSpec) add(RegistrationField.PERIOD)
     if (previous.tags != next.tags || previous.tagInput != next.tagInput) add(RegistrationField.TAGS)
 }
 
@@ -1298,6 +1319,7 @@ private fun LocationFormState.toDraftOrNull(): LocationDraft? {
         sourceUrl = sourceUrl,
         sourceText = sourceText,
         tags = TagRules.sanitizeNames(tags),
+        periodSpec = periodSpec,
     )
 }
 
@@ -1309,7 +1331,7 @@ private fun SavedLocation.hasSameMonitoringFields(draft: LocationDraft): Boolean
         radiusMeters == draft.radiusMeters &&
         (loiteringDelayMs ?: 60_000) == draft.loiteringDelaySeconds * 1_000 &&
         cooldownMinutes == draft.cooldownMinutes &&
-        enabled == draft.enabled &&
+        enabled == draft.enabled && periodSpec == draft.periodSpec &&
         sourceType == draft.sourceType &&
         sourceUrl == draft.sourceUrl &&
         sourceText == draft.sourceText
@@ -1324,6 +1346,7 @@ private fun List<LocationValidationError>.toMessage(): String {
             LocationValidationError.Longitude -> "経度は-180から180で入力してください"
             LocationValidationError.Radius -> "半径は100mから5000mで入力してください"
             LocationValidationError.LoiteringDelay -> "滞在秒数は15秒から3600秒で入力してください"
+            LocationValidationError.Period -> "通知の開始日と終了日を確認してください"
             LocationValidationError.Cooldown -> "再通知間隔は0時間から720時間まで、0.5時間単位で入力してください"
         }
     }

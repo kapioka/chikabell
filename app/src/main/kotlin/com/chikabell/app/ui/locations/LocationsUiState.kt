@@ -18,6 +18,7 @@ import com.chikabell.app.share.ParsedSharedPlace
 import com.chikabell.app.share.AddressCoordinateCandidate
 
 data class LocationsUiState(
+    val periodClock: Long = System.currentTimeMillis(),
     val locations: List<SavedLocation> = emptyList(),
     val histories: List<NotificationHistory> = emptyList(),
     val historyFilter: HistoryFilter = HistoryFilter(),
@@ -82,4 +83,5 @@ data class LocationFormState(
     val sourceText: String? = null,
     val tags: List<String> = emptyList(),
     val tagInput: String = "",
+    val periodSpec: String? = null,
 )

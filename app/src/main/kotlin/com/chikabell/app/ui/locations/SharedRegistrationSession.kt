@@ -46,6 +46,7 @@ enum class RegistrationField {
     COOLDOWN,
     ENABLED,
     TAGS,
+    PERIOD,
 }
 
 data class PendingSharedPlace(
@@ -170,6 +171,7 @@ internal object SharedRegistrationSessionCodec {
     }
 
     private fun encodeForm(value: LocationFormState): JsonObject = buildJsonObject {
+        value.periodSpec?.let { put("periodSpec", JsonPrimitive(it)) }
         put("name", JsonPrimitive(value.name.take(100)))
         put("message", JsonPrimitive(value.message.take(500)))
         put("address", JsonPrimitive(value.address.take(500)))
@@ -206,6 +208,7 @@ internal object SharedRegistrationSessionCodec {
             sourceType = enumValueOrNull<SourceType>(value.string("sourceType")) ?: SourceType.MAP_SHARE,
             sourceUrl = value.string("sourceUrl")?.take(MAX_URL_CHARS),
             sourceText = value.string("sourceText")?.take(MAX_TEXT_CHARS),
+            periodSpec = value.string("periodSpec"),
             tags = value.arrayValue("tags").mapNotNull { it.asString()?.take(50) }.take(5),
             tagInput = value.string("tagInput").orEmpty().take(50),
         )

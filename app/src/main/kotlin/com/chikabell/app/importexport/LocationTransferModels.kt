@@ -16,6 +16,7 @@ data class LocationTransferRecord(
     val enabled: Boolean,
     val sourceUrl: String?,
     val tags: List<String> = emptyList(),
+    val periodSpec: String? = null,
 )
 
 data class LocationImportCandidate(

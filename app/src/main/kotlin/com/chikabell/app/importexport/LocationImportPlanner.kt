@@ -1,5 +1,6 @@
 package com.chikabell.app.importexport
 
+import com.chikabell.app.domain.model.hasExpired
 import com.chikabell.app.domain.model.LocationDraft
 import com.chikabell.app.domain.model.SavedLocation
 import com.chikabell.app.domain.model.SourceType
@@ -32,6 +33,7 @@ object LocationImportPlanner {
                 sourceType = if (format == TransferFormat.JSON) SourceType.JSON_IMPORT else SourceType.CSV_IMPORT,
                 sourceUrl = record.sourceUrl,
                 tags = record.tags,
+                periodSpec = record.periodSpec,
             )
             val validationErrors = LocationValidator.validate(draft)
             if (record.tags.size > TagRules.MAX_TAGS_PER_LOCATION || record.tags.any { it.trim().length > TagRules.MAX_TAG_NAME_LENGTH }) {
@@ -50,7 +52,10 @@ object LocationImportPlanner {
             }
         }
 
-        val enabledAfterImport = existing.count { it.enabled } + candidates.count { it.draft.enabled }
+        val now = System.currentTimeMillis()
+        val enabledAfterImport = existing.count { it.enabled && !it.hasExpired(now) } + candidates.count {
+            it.draft.enabled && com.chikabell.app.domain.model.NotificationPeriod.parse(it.draft.periodSpec)?.let { period -> now < period.endExclusive } != false
+        }
         if (enabledAfterImport > MAX_ENABLED_LOCATIONS) {
             errors += "有効地点が${MAX_ENABLED_LOCATIONS}件の上限を超えます（予定: ${enabledAfterImport}件）"
         }

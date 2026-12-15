@@ -37,6 +37,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProcessGeofenceEventUseCaseTest {
+    @Test fun `queued event from an expired period cannot post a notification`() = runBlocking {
+        val fixture = fixture(location().copy(periodSpec = "2000-01-01|2000-01-02|UTC"))
+        val during = java.time.Instant.parse("2000-01-01T15:00:00Z").toEpochMilli()
+        val result = fixture.useCase.execute("place", TransitionType.ENTER, during)
+        assertTrue(result is ProcessGeofenceEventResult.Ignored)
+        assertTrue(fixture.poster.posted.isEmpty())
+    }
+
+    @Test fun `geofence event before a reserved period cannot post`() = runBlocking {
+        val fixture = fixture(location().copy(periodSpec = "2099-01-01|2099-01-02|UTC"))
+        val result = fixture.useCase.execute("place", TransitionType.ENTER, System.currentTimeMillis())
+        assertTrue(result is ProcessGeofenceEventResult.Ignored)
+        assertTrue(fixture.poster.posted.isEmpty())
+    }
+
     @Test fun `service rejection releases handoff while worker verification remains suspended`() = runBlocking {
         val fixture = fixture(
             location(),

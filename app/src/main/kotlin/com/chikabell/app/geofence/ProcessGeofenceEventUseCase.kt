@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+import com.chikabell.app.domain.model.isWithinNotificationPeriod
+
 class ProcessGeofenceEventUseCase(
     private val locationRepository: LocationRepository,
     private val historyRepository: HistoryRepository,
@@ -61,6 +63,9 @@ class ProcessGeofenceEventUseCase(
         var location = locationRepository.getLocationById(requestId)
             ?: return ProcessGeofenceEventResult.Ignored("Location not found")
 
+        if (!location.isWithinNotificationPeriod(eventAt) || !location.isWithinNotificationPeriod(System.currentTimeMillis())) {
+            return ProcessGeofenceEventResult.Ignored("通知期間外")
+        }
         if (!location.enabled) {
             return saveSuppressed(location, transitionType, eventAt, "地点が無効です")
         }
@@ -236,9 +241,11 @@ class ProcessGeofenceEventUseCase(
             return saveSuppressed(location, transitionType, eventAt, reason)
         }
 
-        val confirmedLocations = locationRepository.getEnabledLocations()
+        val verificationCompletedAt = System.currentTimeMillis()
+        val sampledLocations = locationRepository.getEnabledLocations()
             .filter { candidate ->
-                candidate.snoozedUntil?.let { it <= eventAt } != false &&
+                candidate.isWithinNotificationPeriod(eventAt) && candidate.isWithinNotificationPeriod(verificationCompletedAt) &&
+                    candidate.snoozedUntil?.let { it <= eventAt } != false &&
                     candidate.nearbyState !in setOf(NearbyState.SNOOZED, NearbyState.REARM_WAIT)
             }
             .mapNotNull { candidate ->
@@ -254,6 +261,8 @@ class ProcessGeofenceEventUseCase(
                     ConfirmedNearby(candidate, it)
                 }
             }
+        val now = System.currentTimeMillis()
+        val confirmedLocations = sampledLocations.filter { it.location.isWithinNotificationPeriod(now) }
         if (confirmedLocations.isEmpty()) {
             locationRepository.updateNearbyState(location.id, NearbyState.MONITORING)
             return saveSuppressed(location, transitionType, eventAt, "通知対象地点を確認できません")

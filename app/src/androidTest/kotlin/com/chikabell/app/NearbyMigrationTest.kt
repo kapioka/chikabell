@@ -21,7 +21,7 @@ class NearbyMigrationTest {
     )
 
     @Test
-    fun migration10To12PreservesLocationAndAddsSafeNearbyDefaults() {
+    fun migration10To13PreservesLocationAndAddsSafeNearbyDefaults() {
         helper.createDatabase(TEST_DB, 10).apply {
             execSQL(
                 """
@@ -44,13 +44,14 @@ class NearbyMigrationTest {
 
         helper.runMigrationsAndValidate(
             TEST_DB,
-            12,
+            13,
             true,
             AppDatabase.MIGRATION_10_11,
             AppDatabase.MIGRATION_11_12,
+            AppDatabase.MIGRATION_12_13,
         ).use { db ->
             db.query(
-                "SELECT name, radiusMeters, nearbyState, snoozedUntil, lastVerificationAt, lastValidLocationAt " +
+                "SELECT name, radiusMeters, nearbyState, snoozedUntil, lastVerificationAt, lastValidLocationAt, periodSpec " +
                     "FROM locations WHERE id = 'saved'",
             ).use { cursor ->
                 cursor.moveToFirst()
@@ -60,6 +61,7 @@ class NearbyMigrationTest {
                 assertEquals(true, cursor.isNull(3))
                 assertEquals(true, cursor.isNull(4))
                 assertEquals(true, cursor.isNull(5))
+                assertEquals(true, cursor.isNull(6))
             }
         }
     }

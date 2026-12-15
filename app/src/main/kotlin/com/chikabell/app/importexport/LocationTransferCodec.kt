@@ -19,13 +19,14 @@ import kotlinx.serialization.json.put
 
 object LocationTransferCodec {
     const val SCHEMA_VERSION = 2
+    const val PERIOD_SCHEMA_VERSION = 3
     const val MAX_FILE_CHARS = 2_000_000
     const val MAX_ROWS = 1_000
-    private const val MAX_CSV_COLUMNS = 12
+    private const val MAX_CSV_COLUMNS = 13
     private val json = Json { prettyPrint = true; explicitNulls = false }
     private val csvHeaders = listOf(
         "id", "name", "latitude", "longitude", "radiusMeters", "message",
-        "loiteringDelaySeconds", "cooldownMinutes", "transitionType", "enabled", "sourceUrl", "tags",
+        "loiteringDelaySeconds", "cooldownMinutes", "transitionType", "enabled", "sourceUrl", "tags", "periodSpec",
     )
     private val requiredCsvHeaders = setOf(
         "name", "latitude", "longitude", "radiusMeters", "message", "cooldownMinutes", "transitionType", "enabled",
@@ -34,7 +35,7 @@ object LocationTransferCodec {
 
     fun exportJson(locations: List<SavedLocation>, exportedAt: Long, appVersion: String): String {
         val root = buildJsonObject {
-            put("schemaVersion", SCHEMA_VERSION)
+            put("schemaVersion", if (locations.any { it.periodSpec != null }) PERIOD_SCHEMA_VERSION else SCHEMA_VERSION)
             put("exportedAt", exportedAt)
             put("appVersion", appVersion)
             put("locations", buildJsonArray { locations.forEach { add(it.toJson()) } })
@@ -44,7 +45,7 @@ object LocationTransferCodec {
 
     fun encodeImportJson(records: List<LocationTransferRecord>): String = buildJsonObject {
         require(records.size <= MAX_ROWS) { "地点数が上限を超えています" }
-        put("schemaVersion", SCHEMA_VERSION)
+        put("schemaVersion", if (records.any { it.periodSpec != null }) PERIOD_SCHEMA_VERSION else SCHEMA_VERSION)
         put("locations", buildJsonArray {
             records.forEach { record -> add(buildJsonObject {
                 record.id?.let { put("id", it) }
@@ -54,13 +55,15 @@ object LocationTransferCodec {
                 put("transitionType", "DWELL"); put("enabled", record.enabled)
                 record.sourceUrl?.let { put("sourceUrl", it) }
                 put("tags", JsonArray(record.tags.map(::JsonPrimitive)))
+                record.periodSpec?.let { put("periodSpec", it) }
             }) }
         })
     }.toString()
 
     fun exportCsv(locations: List<SavedLocation>): String {
+        val includesPeriod = locations.any { it.periodSpec != null }
         val rows = buildList {
-            add(csvHeaders.joinToString(","))
+            add((if (includesPeriod) csvHeaders else csvHeaders.dropLast(1)).joinToString(","))
             locations.forEach { location ->
                 add(
                     listOf(
@@ -76,7 +79,8 @@ object LocationTransferCodec {
                         location.enabled.toString(),
                         location.sourceUrl.orEmpty(),
                         location.tags.joinToString("|") { tag -> tag.name },
-                    ).mapIndexed { index, value ->
+                        location.periodSpec.orEmpty(),
+                    ).take(if (includesPeriod) csvHeaders.size else csvHeaders.size - 1).mapIndexed { index, value ->
                         escapeCsv(value, neutralizeFormula = index in formulaSensitiveCsvColumns)
                     }.joinToString(",")
                 )
@@ -91,7 +95,7 @@ object LocationTransferCodec {
             requireJsonLocationCountWithinLimit(content)
             val root = json.parseToJsonElement(content).jsonObject
             val version = root["schemaVersion"]?.jsonPrimitive?.intOrNull
-            require(version == 1 || version == SCHEMA_VERSION) { "未対応のschemaVersionです" }
+            require(version in setOf(1, SCHEMA_VERSION, PERIOD_SCHEMA_VERSION)) { "未対応のschemaVersionです" }
             val locations = root["locations"]?.jsonArray ?: error("locationsがありません")
             require(locations.size <= MAX_ROWS) { "地点数が${MAX_ROWS}件の上限を超えています" }
             TransferParseResult.Success(locations.mapIndexed { index, element -> element.jsonObject.toRecord(index + 1) })
@@ -136,6 +140,7 @@ object LocationTransferCodec {
                     enabled = parseBoolean(value("enabled"), "CSV ${rowIndex + 2}行目"),
                     sourceUrl = index["sourceUrl"]?.let(row::get)?.trim()?.takeIf(String::isNotEmpty),
                     tags = index["tags"]?.let(row::get)?.splitTags().orEmpty(),
+                    periodSpec = index["periodSpec"]?.let(row::get)?.takeIf(String::isNotBlank),
                 ).also { require(value("transitionType") == "DWELL") { "CSV ${rowIndex + 2}行目のtransitionTypeはDWELLのみ対応です" } }
             })
         }.getOrElse { TransferParseResult.Failure(it.message ?: "CSVを解析できません") }
@@ -147,6 +152,7 @@ object LocationTransferCodec {
         put("loiteringDelaySeconds", (loiteringDelayMs ?: 60_000) / 1_000)
         put("cooldownMinutes", cooldownMinutes); put("transitionType", transitionType.name); put("enabled", enabled)
         sourceUrl?.let { put("sourceUrl", it) }
+        periodSpec?.let { put("periodSpec", it) }
         put("tags", buildJsonArray { tags.forEach { add(JsonPrimitive(it.name)) } })
     }
 
@@ -165,6 +171,7 @@ object LocationTransferCodec {
             cooldownMinutes = required("cooldownMinutes").longOrNull ?: error("JSON ${row}件目の再通知分が不正です"),
             enabled = required("enabled").booleanOrNull ?: error("JSON ${row}件目のenabledが不正です"),
             sourceUrl = this["sourceUrl"]?.jsonPrimitive?.content?.takeIf(String::isNotEmpty),
+            periodSpec = this["periodSpec"]?.let { require(it is JsonPrimitive && it.isString); it.content },
             tags = this["tags"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content.takeIf(String::isNotBlank) }.orEmpty(),
         )
     }
