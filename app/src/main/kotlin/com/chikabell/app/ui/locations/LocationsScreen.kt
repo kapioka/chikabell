@@ -107,6 +107,9 @@ import com.chikabell.app.domain.model.RegistrationStatus
 import com.chikabell.app.domain.model.RestoreAttemptResult
 import com.chikabell.app.domain.model.RestoreTrigger
 import com.chikabell.app.domain.model.SavedLocation
+import com.chikabell.app.domain.model.NotificationPeriod
+import com.chikabell.app.domain.model.hasExpired
+import com.chikabell.app.domain.model.isWithinNotificationPeriod
 import com.chikabell.app.domain.model.NearbyState
 import com.chikabell.app.domain.model.SourceType
 import com.chikabell.app.domain.model.TagRules
@@ -425,7 +428,7 @@ fun LocationsScreen(
             modifier = modifier,
         )
         AppScreen.SAVED_PLACES_MAP -> SavedPlacesMapScreen(
-            locations = uiState.locations,
+            locations = uiState.locations.filterNot { it.hasExpired(uiState.periodClock) },
             onBack = { navigate(AppScreen.LOCATIONS) },
             modifier = modifier,
         )
@@ -582,10 +585,13 @@ private fun LocationsHomeScreen(
             ?.associate { it.location.id to it.distanceMeters }
             .orEmpty()
     }
-    val filtered = remember(uiState.locations, query, sortMode, distancesByLocationId) {
+    var showExpired by rememberSaveable { mutableStateOf(false) }
+    val expiredCount = uiState.locations.count { it.hasExpired(uiState.periodClock) }
+    val filtered = remember(uiState.locations, query, sortMode, distancesByLocationId, showExpired, uiState.periodClock) {
         val normalizedQuery = TagRules.normalize(query)
         val tagOnly = query.trim().startsWith("#")
         val matchingLocations = uiState.locations
+            .filter { it.hasExpired(uiState.periodClock) == showExpired }
             .filter { location ->
                 query.isBlank() ||
                     if (tagOnly) {
@@ -760,7 +766,12 @@ private fun LocationsHomeScreen(
                     }
                 }
             }
-            if (uiState.locations.isNotEmpty() && selectedIds.isEmpty()) {
+            if ((expiredCount > 0 || showExpired) && selectedIds.isEmpty()) {
+                TextButton(onClick = { showExpired = !showExpired; expandedLocationIds = emptySet() }) {
+                    Text(if (showExpired) "通常の地点に戻る" else "終了した地点（${expiredCount}件）")
+                }
+            }
+            if (!showExpired && uiState.locations.any { !it.hasExpired(uiState.periodClock) } && selectedIds.isEmpty()) {
                 TextButton(onClick = { onNavigate(AppScreen.SAVED_PLACES_MAP) }) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -797,7 +808,7 @@ private fun LocationsHomeScreen(
                 if (filtered.isEmpty()) {
                     item {
                         Text(
-                            if (uiState.locations.isEmpty()) "地点はまだ登録されていません" else "検索に一致する地点がありません",
+                            if (showExpired) "表示する終了地点はありません" else if (uiState.locations.isEmpty()) "地点はまだ登録されていません" else "表示する地点はありません",
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(vertical = 32.dp),
                         )
@@ -980,9 +991,9 @@ private fun NearbySavedLocationRow(candidate: NearbySavedLocationCandidate) {
 
 @Composable
 private fun MonitoringSummary(uiState: LocationsUiState, onOpenSettings: () -> Unit) {
-    val enabled = uiState.locations.count(SavedLocation::enabled)
-    val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
-    val hasError = uiState.locations.any { it.enabled && it.registrationStatus == RegistrationStatus.ERROR }
+    val enabled = uiState.locations.count { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) }
+    val registered = uiState.locations.count { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) && it.registrationStatus == RegistrationStatus.REGISTERED }
+    val hasError = uiState.locations.any { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) && it.registrationStatus == RegistrationStatus.ERROR }
     if (enabled == 0) return
     val required = uiState.permissionSnapshot?.let {
         permissionSettingsPresentation(it, uiState.backgroundRestriction)
@@ -1071,6 +1082,15 @@ internal fun LocationListRow(
                             imageVector = if (detailsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                             contentDescription = null,
                         )
+                    }
+                    NotificationPeriod.parse(location.periodSpec)?.let { period ->
+                        val now = System.currentTimeMillis()
+                        val state = when {
+                            now < period.start -> "開始前"
+                            now >= period.endExclusive -> "終了"
+                            else -> "期間限定"
+                        }
+                        Text("$state：${period.first} ～ ${period.last}", style = MaterialTheme.typography.bodySmall)
                     }
                     if (location.message.isNotBlank()) {
                         Text(
@@ -1347,24 +1367,27 @@ private fun LocationEditScreen(
                 item { Text("連続編集 $current/$total 件目", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
             }
             item {
-                LocationPositionSection(
-                    uiState = uiState,
-                    presentation = presentation,
-                    nameValidationMessage = uiState.validationMessage.takeIf {
-                        LocationFormSection.NAME in validationSections
-                    },
-                    validationMessage = uiState.validationMessage.takeIf {
-                        validationSections.isEmpty() ||
-                            (!showCoordinateDisclosure && LocationFormSection.COORDINATES in validationSections)
-                    },
-                    onFormChange = onFormChange,
-                    onSelectCandidate = onSelectSharedPlaceCandidate,
-                    onConfirmAndSave = onConfirmSharedPlaceCandidateAndSave,
-                    onOpenMap = onOpenSharedPlaceMap,
-                    onOpenQueryMap = onOpenSharedPlaceQueryMap,
-                    onSearchAddressCandidates = onSearchAddressCandidates,
-                    onSelectAddressCandidate = onSelectAddressCandidate,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LocationPositionSection(
+                        uiState = uiState,
+                        presentation = presentation,
+                        nameValidationMessage = uiState.validationMessage.takeIf {
+                            LocationFormSection.NAME in validationSections
+                        },
+                        validationMessage = uiState.validationMessage.takeIf {
+                            validationSections.isEmpty() ||
+                                (!showCoordinateDisclosure && LocationFormSection.COORDINATES in validationSections)
+                        },
+                        onFormChange = onFormChange,
+                        onSelectCandidate = onSelectSharedPlaceCandidate,
+                        onConfirmAndSave = onConfirmSharedPlaceCandidateAndSave,
+                        onOpenMap = onOpenSharedPlaceMap,
+                        onOpenQueryMap = onOpenSharedPlaceQueryMap,
+                        onSearchAddressCandidates = onSearchAddressCandidates,
+                        onSelectAddressCandidate = onSelectAddressCandidate,
+                    )
+                    NotificationPeriodFields(form, onFormChange, !uiState.isSaving)
+                }
             }
             item {
                 RegistrationDisclosure(
@@ -2386,9 +2409,9 @@ private fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val required = uiState.permissionSnapshot?.let { permissionSettingsPresentation(it, uiState.backgroundRestriction).requiredActionCount }
-    val enabled = uiState.locations.count(SavedLocation::enabled)
-    val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
-    val hasError = uiState.locations.any { it.enabled && it.registrationStatus == RegistrationStatus.ERROR }
+    val enabled = uiState.locations.count { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) }
+    val registered = uiState.locations.count { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) && it.registrationStatus == RegistrationStatus.REGISTERED }
+    val hasError = uiState.locations.any { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) && it.registrationStatus == RegistrationStatus.ERROR }
     val status = when {
         mapOnly -> "地図テスト版では監視しません"
         required != null && required > 0 -> "設定を確認する項目：${required}件"
@@ -2526,8 +2549,8 @@ private fun DeviceStatusScreen(
             }
             if (!mapOnly) item {
                 SettingsSection("監視状態") {
-                    val enabled = uiState.locations.count(SavedLocation::enabled)
-                    val registered = uiState.locations.count { it.enabled && it.registrationStatus == RegistrationStatus.REGISTERED }
+                    val enabled = uiState.locations.count { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) }
+                    val registered = uiState.locations.count { it.enabled && it.isWithinNotificationPeriod(uiState.periodClock) && it.registrationStatus == RegistrationStatus.REGISTERED }
                     StatusText("有効地点", "${enabled}件")
                     StatusText("登録済み", "${registered}件")
                     uiState.latestRestoreAttempt?.let { attempt ->

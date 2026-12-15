@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 fun LocationImportCandidate.toTransferRecord(): LocationTransferRecord = draft.let {
     LocationTransferRecord(originalId, it.name, it.message, it.latitude, it.longitude,
-        it.radiusMeters, it.loiteringDelaySeconds, it.cooldownMinutes, it.enabled, it.sourceUrl, it.tags)
+        it.radiusMeters, it.loiteringDelaySeconds, it.cooldownMinutes, it.enabled, it.sourceUrl, it.tags, it.periodSpec)
 }
 
 class ImportReviewChanged(val preview: LocationImportPreview) : IllegalStateException("import_review_changed")

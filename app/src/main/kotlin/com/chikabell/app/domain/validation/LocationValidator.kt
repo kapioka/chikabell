@@ -1,6 +1,7 @@
 package com.chikabell.app.domain.validation
 
 import com.chikabell.app.domain.model.LocationDraft
+import com.chikabell.app.domain.model.NotificationPeriod
 
 object LocationValidator {
     const val MIN_RADIUS_METERS = 100
@@ -36,6 +37,9 @@ object LocationValidator {
             errors += LocationValidationError.Cooldown
         }
 
+        if (draft.periodSpec != null && NotificationPeriod.parse(draft.periodSpec) == null) {
+            errors += LocationValidationError.Period
+        }
         return errors
     }
 }
@@ -48,4 +52,5 @@ enum class LocationValidationError(val fieldName: String) {
     Radius("通知半径"),
     LoiteringDelay("滞在判定までの時間"),
     Cooldown("再通知間隔"),
+    Period("通知期間"),
 }

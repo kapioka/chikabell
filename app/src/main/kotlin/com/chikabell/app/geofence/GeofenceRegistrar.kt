@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.annotation.RequiresPermission
 import com.chikabell.app.domain.model.LocationNotificationDefaults
 import com.chikabell.app.domain.model.SavedLocation
+import com.chikabell.app.domain.model.NotificationPeriod
 import com.chikabell.app.domain.model.TransitionType
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingClient
@@ -166,7 +167,9 @@ private fun SavedLocation.toGeofence(radiusMeters: Float): Geofence {
             longitude,
             radiusMeters,
         )
-        .setExpirationDuration(Geofence.NEVER_EXPIRE)
+        .setExpirationDuration(NotificationPeriod.parse(periodSpec)?.let {
+            (it.endExclusive - System.currentTimeMillis()).coerceAtLeast(1L)
+        } ?: Geofence.NEVER_EXPIRE)
         .setTransitionTypes(transition)
         .setNotificationResponsiveness(60_000)
         .apply {

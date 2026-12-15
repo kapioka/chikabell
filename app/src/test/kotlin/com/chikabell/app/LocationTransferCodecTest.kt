@@ -18,7 +18,7 @@ import org.junit.Test
 class LocationTransferCodecTest {
     @Test
     fun rejectsCsvWithMoreThanSupportedColumnsDuringTokenization() {
-        val content = (1..13).joinToString(",") { "column$it" }
+        val content = (1..14).joinToString(",") { "column$it" }
 
         val result = LocationTransferCodec.parseCsv(content)
 
@@ -36,6 +36,17 @@ class LocationTransferCodecTest {
         assertEquals("地点", parsed.records.single().name)
         assertEquals("メモ\n2行目", parsed.records.single().message)
         assertEquals(34.1, parsed.records.single().latitude, 0.0)
+    }
+
+    @Test
+    fun csvRoundTripKeepsPeriodAndPermanentExportKeepsLegacyHeader() {
+        val spec = "2026-12-20|2026-12-21|Asia/Tokyo"
+        val temporary = LocationTransferCodec.exportCsv(listOf(location().copy(periodSpec = spec)))
+        val permanent = LocationTransferCodec.exportCsv(listOf(location()))
+        assertTrue(temporary.lineSequence().first().endsWith(",periodSpec"))
+        assertFalse(permanent.lineSequence().first().contains("periodSpec"))
+        val parsed = LocationTransferCodec.parseCsv(temporary) as TransferParseResult.Success
+        assertEquals(spec, parsed.records.single().periodSpec)
     }
 
     @Test
