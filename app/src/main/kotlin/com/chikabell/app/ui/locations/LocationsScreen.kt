@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -242,6 +243,12 @@ fun LocationsScreen(
     modifier: Modifier = Modifier,
 ) {
     var screenName by rememberSaveable { mutableStateOf(AppScreen.LOCATIONS.name) }
+    // The list leaves composition when editing or switching screens; keep its state at the route.
+    var locationQuery by rememberSaveable { mutableStateOf("") }
+    var locationSortName by rememberSaveable { mutableStateOf(LocationSortMode.REGISTRATION.name) }
+    val locationListState = rememberLazyListState()
+    var showExpiredLocations by rememberSaveable { mutableStateOf(false) }
+    var expandedLocationIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     LaunchedEffect(homeRequest) { if (homeRequest > 0) screenName = AppScreen.LOCATIONS.name }
     val screen = AppScreen.valueOf(screenName)
     LaunchedEffect(uiState.importPreview) {
@@ -403,6 +410,15 @@ fun LocationsScreen(
     when (screen) {
         AppScreen.LOCATIONS -> LocationsHomeScreen(
             uiState = uiState,
+            query = locationQuery,
+            onQueryChange = { locationQuery = it },
+            sortMode = LocationSortMode.valueOf(locationSortName),
+            onSortModeChange = { locationSortName = it.name },
+            listState = locationListState,
+            showExpired = showExpiredLocations,
+            onShowExpiredChange = { showExpiredLocations = it },
+            expandedLocationIds = expandedLocationIds.toSet(),
+            onExpandedLocationIdsChange = { expandedLocationIds = ArrayList(it) },
             onNavigate = ::navigate,
             onEdit = {
                 onEdit(it)
@@ -555,6 +571,15 @@ private fun BottomNavigation(selected: AppScreen, onNavigate: (AppScreen) -> Uni
 @Composable
 private fun LocationsHomeScreen(
     uiState: LocationsUiState,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    sortMode: LocationSortMode,
+    onSortModeChange: (LocationSortMode) -> Unit,
+    listState: LazyListState,
+    showExpired: Boolean,
+    onShowExpiredChange: (Boolean) -> Unit,
+    expandedLocationIds: Set<String>,
+    onExpandedLocationIdsChange: (Set<String>) -> Unit,
     onNavigate: (AppScreen) -> Unit,
     onEdit: (SavedLocation) -> Unit,
     onDelete: (SavedLocation) -> Unit,
@@ -569,23 +594,34 @@ private fun LocationsHomeScreen(
     mapOnly: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var sortModeName by rememberSaveable { mutableStateOf(LocationSortMode.REGISTRATION.name) }
-    val sortMode = LocationSortMode.valueOf(sortModeName)
     var pendingDelete by remember { mutableStateOf<SavedLocation?>(null) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
-    var expandedLocationIds by remember { mutableStateOf(setOf<String>()) }
     var showBatchDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showAddMethods by rememberSaveable { mutableStateOf(false) }
     val addContext = androidx.compose.ui.platform.LocalContext.current
-    val distancesByLocationId = remember(uiState.nearbySearch) {
-        (uiState.nearbySearch as? NearbySearchUiState.Results)
-            ?.result
-            ?.candidates
-            ?.associate { it.location.id to it.distanceMeters }
-            .orEmpty()
+    val distancesByLocationId = remember(uiState.nearbySearch, uiState.locations) {
+        val result = (uiState.nearbySearch as? NearbySearchUiState.Results)?.result
+        if (result == null) {
+            emptyMap()
+        } else {
+            val candidatesById = result.candidates.associateBy { it.location.id }
+            val origin = result.currentLocation
+            uiState.locations.associate { location ->
+                val cached = candidatesById[location.id]
+                val distance = if (cached != null &&
+                    cached.location.latitude == location.latitude &&
+                    cached.location.longitude == location.longitude
+                ) {
+                    cached.distanceMeters
+                } else {
+                    com.chikabell.app.geofence.DistanceCalculator.distanceMeters(
+                        origin.latitude, origin.longitude, location.latitude, location.longitude,
+                    )
+                }
+                location.id to distance
+            }
+        }
     }
-    var showExpired by rememberSaveable { mutableStateOf(false) }
     val expiredCount = uiState.locations.count { it.hasExpired(uiState.periodClock) }
     val filtered = remember(uiState.locations, query, sortMode, distancesByLocationId, showExpired, uiState.periodClock) {
         val normalizedQuery = TagRules.normalize(query)
@@ -617,10 +653,8 @@ private fun LocationsHomeScreen(
     }
     val existingLocationIds = remember(uiState.locations) { uiState.locations.mapTo(mutableSetOf(), SavedLocation::id) }
     LaunchedEffect(existingLocationIds) {
-        expandedLocationIds = retainExistingLocationDetailsExpansion(
-            expandedLocationIds = expandedLocationIds,
-            existingLocationIds = existingLocationIds,
-        )
+        val retained = retainExistingLocationDetailsExpansion(expandedLocationIds, existingLocationIds)
+        if (retained != expandedLocationIds) onExpandedLocationIdsChange(retained)
     }
 
     pendingDelete?.let { location ->
@@ -727,7 +761,7 @@ private fun LocationsHomeScreen(
                     OutlinedTextField(
                         modifier = Modifier.weight(1f),
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = onQueryChange,
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         label = { Text("地点名・メモ・タグで検索") },
                         singleLine = true,
@@ -735,7 +769,7 @@ private fun LocationsHomeScreen(
                     OutlinedButton(
                         onClick = {
                             val nextMode = sortMode.next().let { if (mapOnly && it == LocationSortMode.DISTANCE) it.next() else it }
-                            sortModeName = nextMode.name
+                            onSortModeChange(nextMode)
                             if (nextMode == LocationSortMode.DISTANCE) {
                                 onFindNearbySavedLocations()
                             } else if (sortMode == LocationSortMode.DISTANCE) {
@@ -759,7 +793,7 @@ private fun LocationsHomeScreen(
                     ) {
                         tagSuggestions.forEach { tag ->
                             AssistChip(
-                                onClick = { query = "#${tag.name}" },
+                                onClick = { onQueryChange("#${tag.name}") },
                                 label = { Text("#${tag.name} ${tag.usageCount}件") },
                             )
                         }
@@ -767,7 +801,7 @@ private fun LocationsHomeScreen(
                 }
             }
             if ((expiredCount > 0 || showExpired) && selectedIds.isEmpty()) {
-                TextButton(onClick = { showExpired = !showExpired; expandedLocationIds = emptySet() }) {
+                TextButton(onClick = { onShowExpiredChange(!showExpired); onExpandedLocationIdsChange(emptySet()) }) {
                     Text(if (showExpired) "通常の地点に戻る" else "終了した地点（${expiredCount}件）")
                 }
             }
@@ -802,6 +836,7 @@ private fun LocationsHomeScreen(
             }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -824,7 +859,7 @@ private fun LocationsHomeScreen(
                                 selectedIds = if (selected) selectedIds + location.id else selectedIds - location.id
                             },
                             onToggleDetails = {
-                                expandedLocationIds = toggleLocationDetailsExpansion(expandedLocationIds, location.id)
+                                onExpandedLocationIdsChange(toggleLocationDetailsExpansion(expandedLocationIds, location.id))
                             },
                             onEnabledChange = { enabled -> onSetLocationsEnabled(setOf(location.id), enabled) },
                             onClearSnooze = { onClearSnooze(location.id) },
@@ -1244,7 +1279,7 @@ private fun LocationNotificationSummary(location: SavedLocation) {
 }
 
 @Composable
-private fun LocationEditScreen(
+internal fun LocationEditScreen(
     uiState: LocationsUiState,
     onBack: () -> Unit,
     onFormChange: (LocationFormState) -> Unit,
@@ -1340,6 +1375,7 @@ private fun LocationEditScreen(
         val tagQuery = form.tagInput.trim()
         val tagSuggestions = remember(uiState.tags, form.tags, tagQuery) {
             val normalizedQuery = TagRules.normalize(tagQuery)
+            if (tagQuery.any { it == ',' || it == '，' }) return@remember emptyList()
             uiState.tags
                 .filter { tag ->
                     form.tags.none { selected -> TagRules.normalize(selected) == tag.normalizedName } &&
@@ -1347,6 +1383,8 @@ private fun LocationEditScreen(
                 }
                 .take(8)
         }
+        val pendingTags = remember(form.tags, form.tagInput) { TagRules.mergeInput(form.tags, form.tagInput) }
+        val tooManyTags = pendingTags.size > TagRules.MAX_TAGS_PER_LOCATION
         fun addTag(raw: String) {
             val tag = TagRules.cleanDisplayName(raw)
             if (tag.isBlank()) return
@@ -1423,18 +1461,24 @@ private fun LocationEditScreen(
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = form.tagInput,
-                        onValueChange = { onFormChange(form.copy(tagInput = it.take(TagRules.MAX_TAG_NAME_LENGTH + 1))) },
-                        label = { Text("タグを追加（例: #会社）") },
+                        onValueChange = { onFormChange(form.copy(tagInput = it.take(TagRules.MAX_TAG_INPUT_LENGTH))) },
+                        label = { Text("タグ（コンマ区切り）") },
                         singleLine = true,
-                        supportingText = { Text("${form.tags.size}/${TagRules.MAX_TAGS_PER_LOCATION}個・全体${TagRules.MAX_TAGS_TOTAL}個まで") },
+                        isError = tooManyTags,
+                        supportingText = {
+                            Text(if (tooManyTags) {
+                                "タグは1地点に${TagRules.MAX_TAGS_PER_LOCATION}個までです"
+                            } else {
+                                "例：会社, 買い物，旅行（半角・全角コンマ。#は不要）"
+                            })
+                        },
                         enabled = !uiState.isSaving,
                     )
                     OutlinedButton(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         enabled = !uiState.isSaving &&
-                            form.tagInput.isNotBlank() &&
-                            form.tags.size < TagRules.MAX_TAGS_PER_LOCATION,
-                        onClick = { addTag(form.tagInput) },
+                            pendingTags.size > form.tags.size && !tooManyTags,
+                        onClick = { onFormChange(form.copy(tags = pendingTags, tagInput = "")) },
                     ) { Text("追加") }
                     if (tagSuggestions.isNotEmpty()) {
                         FlowRow(

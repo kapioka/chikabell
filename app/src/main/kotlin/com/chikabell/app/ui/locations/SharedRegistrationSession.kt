@@ -1,5 +1,6 @@
 package com.chikabell.app.ui.locations
 
+import com.chikabell.app.domain.model.TagRules
 import com.chikabell.app.domain.model.SourceType
 import com.chikabell.app.share.CandidateReliability
 import com.chikabell.app.share.CoordinateCandidate
@@ -190,7 +191,7 @@ internal object SharedRegistrationSessionCodec {
                 value.tags.take(5).forEach { add(JsonPrimitive(it.take(50))) }
             },
         )
-        put("tagInput", JsonPrimitive(value.tagInput.take(50)))
+        put("tagInput", JsonPrimitive(value.tagInput.take(TagRules.MAX_TAG_INPUT_LENGTH)))
     }
 
     private fun decodeForm(value: JsonObject?): LocationFormState? {
@@ -210,7 +211,7 @@ internal object SharedRegistrationSessionCodec {
             sourceText = value.string("sourceText")?.take(MAX_TEXT_CHARS),
             periodSpec = value.string("periodSpec"),
             tags = value.arrayValue("tags").mapNotNull { it.asString()?.take(50) }.take(5),
-            tagInput = value.string("tagInput").orEmpty().take(50),
+            tagInput = value.string("tagInput").orEmpty().take(TagRules.MAX_TAG_INPUT_LENGTH),
         )
     }
 
