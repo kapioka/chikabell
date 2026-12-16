@@ -14,6 +14,25 @@ import org.junit.runner.RunWith
 class SavedPlacesMapDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<UiAccessibilityPreviewActivity>()
 
+    @Test fun listKeepsDistanceSortAndDetailsAfterSavingAndTabChanges() {
+        compose.onNodeWithText("登録順").performClick()
+        compose.onNodeWithText("最近更新順").performClick()
+        compose.onNodeWithText("距離順").assertIsDisplayed()
+
+        // The fixture supplies distances; no actual GPS is needed by this test.
+        compose.onNodeWithContentDescription("文字拡大で確認する登録地点の詳細を表示").performClick()
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("地点メニュー"))[0].performClick()
+        compose.onNodeWithText("編集").performClick()
+        compose.onNodeWithText("地点を編集").assertIsDisplayed()
+        compose.onNodeWithText("保存").performClick()
+
+        compose.onNodeWithText("距離順").assertIsDisplayed()
+        compose.onNodeWithContentDescription("文字拡大で確認する登録地点の詳細を非表示").assertIsDisplayed()
+        compose.onNodeWithText("設定").performClick()
+        compose.onNodeWithText("地点").performClick()
+        compose.onNodeWithText("距離順").assertIsDisplayed()
+    }
+
     @Test fun readyMapExposesRecoveryAndSavedPlaceList() {
         compose.onNodeWithText("登録地点を地図で見る").performClick()
         // Native readiness now requires a visible marker and attribution inside the WebView.

@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
@@ -43,13 +45,19 @@ class UiAccessibilityPreviewActivity : ComponentActivity() {
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = previewFontScale)) {
                 ChikaBellTheme {
                     val showLocationRegistration = intent.getBooleanExtra(EXTRA_LOCATION_REGISTRATION, false)
+                    val selectedLocation = remember { mutableStateOf<SavedLocation?>(null) }
+                    val saveSuccess = remember { mutableStateOf(0L) }
                     LocationsScreen(
                         uiState = if (showLocationRegistration) {
                             accessibilityLocationRegistrationState
                         } else {
                             LocationsUiState(
                                 locations = accessibilityPreviewLocations,
-                                form = LocationFormState(),
+                                form = selectedLocation.value?.let {
+                                    LocationFormState(name = it.name, latitude = it.latitude.toString(), longitude = it.longitude.toString())
+                                } ?: LocationFormState(),
+                                editingLocation = selectedLocation.value,
+                                saveSuccessId = saveSuccess.value,
                                 nearbySearch = NearbySearchUiState.Results(accessibilityNearbyResult),
                                 nearbyDistanceFilter = NearbyDistanceFilter.WITHIN_5_KM,
                             )
@@ -58,8 +66,8 @@ class UiAccessibilityPreviewActivity : ComponentActivity() {
                         onApplyPreset = {},
                         onSavePreset = {},
                         onResetPreset = {},
-                        onSave = {},
-                        onEdit = {},
+                        onSave = { saveSuccess.value++; selectedLocation.value = null },
+                        onEdit = { selectedLocation.value = it },
                         onDelete = {},
                         onDeleteSelected = {},
                         onSetLocationsEnabled = { _, _ -> },

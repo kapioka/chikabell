@@ -1305,7 +1305,7 @@ private fun changedRegistrationFields(
     if (previous.tags != next.tags || previous.tagInput != next.tagInput) add(RegistrationField.TAGS)
 }
 
-private fun LocationFormState.toDraftOrNull(): LocationDraft? {
+internal fun LocationFormState.toDraftOrNull(): LocationDraft? {
     return LocationDraft(
         name = name,
         message = message,
@@ -1318,7 +1318,7 @@ private fun LocationFormState.toDraftOrNull(): LocationDraft? {
         sourceType = sourceType,
         sourceUrl = sourceUrl,
         sourceText = sourceText,
-        tags = TagRules.sanitizeNames(tags),
+        tags = TagRules.mergeInput(tags, tagInput),
         periodSpec = periodSpec,
     )
 }

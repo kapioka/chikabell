@@ -25,8 +25,8 @@ android {
         applicationId = "com.chikabell.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.2.5"
+        versionCode = 14
+        versionName = "0.2.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -44,7 +44,10 @@ android {
 
     buildTypes {
         debug {
-            if (providers.gradleProperty("chikaPeriodQa").orNull == "true") {
+            if (providers.gradleProperty("chikaEditQa").orNull == "true") {
+                applicationIdSuffix = ".editqa"
+                manifestPlaceholders["debugAppLabel"] = "ちかベル 編集テスト"
+            } else if (providers.gradleProperty("chikaPeriodQa").orNull == "true") {
                 applicationIdSuffix = ".periodqa"
                 manifestPlaceholders["debugAppLabel"] = "ちかベル 期間テスト"
             } else {
@@ -139,6 +142,7 @@ val allJvmUnitTests = tasks.register<JavaExec>("allJvmUnitTests") {
     args(
         "com.chikabell.app.PlaceholderTest",
         "com.chikabell.app.LocationValidatorTest",
+        "com.chikabell.app.TagInputTest",
         "com.chikabell.app.RegistrationReadinessEvaluatorTest",
         "com.chikabell.app.GeofenceEventPolicyTest",
         "com.chikabell.app.DistanceCalculatorTest",
